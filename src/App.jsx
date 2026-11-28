@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { setToken, getToken, getUser, setUser, api } from './api'
 import { Login, Home, Explore, Detail, Room, Favorites, Compare, Profile, PostKos, AdminDashboard, ManageKos } from './pages.jsx'
-import { IconHome, IconSearch, IconHeart, IconCompare, IconUser, IconDashboard, IconBuilding, IconPlusCircle } from './icons.jsx'
+import { IconHome, IconSearch, IconHeart, IconCompare, IconUser, IconDashboard, IconBuilding } from './icons.jsx'
 
 const USER_TABS = [
   ['home', IconHome, 'Beranda'],
@@ -14,7 +14,6 @@ const USER_TABS = [
 const ADMIN_TABS = [
   ['dashboard', IconDashboard, 'Dashboard'],
   ['manageKos', IconBuilding, 'Kelola Kos'],
-  ['postKos', IconPlusCircle, 'Pasang Kos'],
   ['profile', IconUser, 'Profil']
 ]
 
@@ -144,8 +143,8 @@ export default function App() {
   const Page = PAGES[view.name] || (isAdmin ? AdminDashboard : Home)
   const active = stack.length === 1
     ? view.name
-    : ['detail', 'room'].includes(view.name)
-    ? (isAdmin ? 'manageKos' : 'explore')
+    : ['detail', 'room', 'postKos'].includes(view.name)
+    ? (stack[0]?.name || (isAdmin ? 'manageKos' : 'explore'))
     : view.name
 
   return (

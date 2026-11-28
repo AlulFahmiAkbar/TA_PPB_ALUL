@@ -111,18 +111,46 @@ const listKos = h(async (req, res) => {
 r.get('/kos', listKos)
 r.get('/kos/search', listKos)
 
-// ---------- Rekomendasi (rule-based: 40/30/20/10) ----------
-const recommend = async (pref) => {
+// ---------- Rekomendasi (berdasarkan harga termurah & kelengkapan fasilitas, hanya kos tersedia) ----------
+const recommend = async (pref = {}) => {
   const { budget, area, kos_type, facilities = [] } = pref
   const list = (await q(db.from('kos').select(KOS))).map(shape)
-  return list.filter((k) => !kos_type || k.kos_type === kos_type).map((k) => {
-    const harga = !budget ? 100 : k.min_price <= budget ? 100 : Math.max(0, 100 - ((k.min_price - budget) / budget) * 100)
-    const lokasi = !area ? 100 : [k.area, k.address].join(' ').toLowerCase().includes(area.toLowerCase()) ? 100 : 0
-    const fas = facilities.length ? (facilities.filter((f) => k.facilities.includes(f)).length / facilities.length) * 100 : 100
-    const ada = k.available_rooms > 0 ? 100 : 0
-    const score = Math.round(harga * 0.4 + lokasi * 0.3 + fas * 0.2 + ada * 0.1)
-    return { ...k, score }
-  }).sort((a, b) => b.score - a.score)
+  const available = list.filter((k) => k.available_rooms > 0 && (!kos_type || k.kos_type === kos_type))
+  if (!available.length) return []
+
+  const validPrices = available.map((k) => Number(k.min_price) || 0).filter((p) => p > 0)
+  const minP = validPrices.length ? Math.min(...validPrices) : 0
+  const maxP = validPrices.length ? Math.max(...validPrices) : 0
+  const maxFac = Math.max(...available.map((k) => (k.facilities || []).length), 1)
+
+  return available
+    .map((k) => {
+      const p = Number(k.min_price) || 0
+      let harga = 100
+      if (budget) {
+        harga = p <= budget ? 100 : Math.max(0, 100 - ((p - budget) / budget) * 100)
+      } else if (maxP > minP && p > 0) {
+        harga = ((maxP - p) / (maxP - minP)) * 100
+      }
+
+      const facCount = (k.facilities || []).length
+      const fas = facilities.length
+        ? (facilities.filter((f) => k.facilities.includes(f)).length / facilities.length) * 100
+        : (facCount / maxFac) * 100
+
+      const lokasi = !area ? 100 : [k.area, k.address].join(' ').toLowerCase().includes(area.toLowerCase()) ? 100 : 0
+
+      const score = (!budget && !area && !facilities.length)
+        ? Math.round(harga * 0.5 + fas * 0.5)
+        : Math.round(harga * 0.4 + fas * 0.3 + lokasi * 0.3)
+
+      return { ...k, score }
+    })
+    .sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score
+      if ((a.min_price || 0) !== (b.min_price || 0)) return (a.min_price || 0) - (b.min_price || 0)
+      return (b.facilities?.length || 0) - (a.facilities?.length || 0)
+    })
 }
 r.post('/recommendations', h(async (req, res) => ok(res, await recommend(req.body))))
 r.get('/kos/recommendations', h(async (req, res) =>

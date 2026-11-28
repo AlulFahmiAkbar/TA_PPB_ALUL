@@ -314,6 +314,7 @@ export function Login({ onAuth }) {
 // ---------------- Beranda (Home Page) ----------------
 export function Home({ go, tab, cmp = [], toggleCmp, showToast, userAvatar, currentUser, setCurrentUser }) {
   const latest = useFetch(() => api.get('/kos'))
+  const recsFetch = useFetch(() => api.get('/kos/recommendations'))
 
   // Instant synchronous user resolution from prop or localStorage (0 ms delay on reload)
   const activeUser = currentUser || getUser()
@@ -321,6 +322,8 @@ export function Home({ go, tab, cmp = [], toggleCmp, showToast, userAvatar, curr
   const [kw, setKw] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('')
   const [homePage, setHomePage] = useState(1)
+  const [recSlide, setRecSlide] = useState(0)
+  const [touchStartX, setTouchStartX] = useState(null)
   const homeItemsPerPage = 3
 
   useEffect(() => {
@@ -340,8 +343,10 @@ export function Home({ go, tab, cmp = [], toggleCmp, showToast, userAvatar, curr
   const firstName = fullName ? fullName.trim().split(' ')[0] : ''
   const avatarLetter = firstName ? firstName.charAt(0).toUpperCase() : 'U'
 
-  // Hitung jumlah data kos secara realtime dari database / API
-  const allKosList = Array.isArray(latest.data) ? latest.data : []
+  // Hitung jumlah data kos yang tersedia (jangan tampilkan/rekomendasikan kos penuh di halaman user)
+  const isAdmin = profile?.role === 'admin'
+  const rawAllKos = Array.isArray(latest.data) ? latest.data : []
+  const allKosList = isAdmin ? rawAllKos : rawAllKos.filter((k) => Number(k.available_rooms) > 0)
   const countPutri = latest.loading ? '…' : `${allKosList.filter((k) => k.kos_type === 'Putri').length} Kos`
   const countPutra = latest.loading ? '…' : `${allKosList.filter((k) => k.kos_type === 'Putra').length} Kos`
   const countCampur = latest.loading ? '…' : `${allKosList.filter((k) => k.kos_type === 'Campur').length} Kos`
@@ -443,125 +448,180 @@ export function Home({ go, tab, cmp = [], toggleCmp, showToast, userAvatar, curr
         </div>
       </section>
 
-      {/* Post Kos Banner for Owners */}
-      <section className="section-post-kos-home">
-        <div className="post-kos-home-card">
-          <div className="post-kos-home-text">
-            <span className="post-kos-home-tag">Untuk Pemilik Kos</span>
-            <h4 className="post-kos-home-title">Punya Kos untuk Disewakan?</h4>
-            <p className="post-kos-home-desc">Iklankan kosmu dengan cepat & gratis. Dilihat ribuan mahasiswa tiap hari!</p>
-          </div>
-          <button
-            className="btn-post-kos-cta"
-            onClick={() => {
-              if (activeUser?.role !== 'admin') {
-                if (showToast) showToast('Akun ini adalah Pencari Kos. Pasang Kos khusus untuk akun Pemilik Kos')
-                else alert('Akun ini adalah Pencari Kos. Pasang Kos khusus untuk akun Pemilik Kos.')
-                return
-              }
-              go('postKos')
-            }}
-          >
-            <IconPlus size={14} color="#FFFFFF" />
-            <span>Pasang Kos</span>
-          </button>
-        </div>
-      </section>
-
-      {/* 5. Section: Rekomendasi Untukmu (Featured Card) */}
+      {/* 5. Section: Rekomendasi Untukmu (Slide Carousel berdasarkan Harga Murah & Fasilitas Lengkap) */}
       <section className="section-rekomendasi-feed">
-        <div className="section-header-row">
-          <div className="header-title-stack">
-            <h3 className="section-heading-text">Rekomendasi Untukmu</h3>
-            <span className="section-sub-text">Sesuai preferensi jarak & budgetmu</span>
-          </div>
-        </div>
+        <State s={recsFetch}>
+          {(recData) => {
+            const recList = (Array.isArray(recData) ? recData : []).filter((k) => Number(k.available_rooms) > 0).slice(0, 5)
+            const totalSlides = recList.length
+            const activeSlide = Math.min(recSlide, Math.max(0, totalSlides - 1))
 
-        <State s={latest}>
-          {(list) => {
-            if (!list.length) return <p className="empty-text">Belum ada kos terdaftar.</p>
-            const featured = list[0]
-            const isFav = false
             return (
-              <div className="featured-rec-card" onClick={() => go('detail', featured.id)}>
-                <div className="card-image-top">
-                  <img
-                    src={getRoomImage(featured.image_url, 0)}
-                    alt={featured.name}
-                    className="rec-img"
-                  />
-                  <div className="gradient-overlay"></div>
-
-                  <div className="top-tags-left">
-                    <span className="tag-type-white">{featured.kos_type}</span>
-                    <span className="tag-verified">
-                      <IconCheck size={10} color="#002113" />
-                      <span>Terverifikasi</span>
-                    </span>
+              <>
+                <div className="section-header-row">
+                  <div className="header-title-stack">
+                    <h3 className="section-heading-text">Rekomendasi Untukmu</h3>
+                    <span className="section-sub-text">Harga hemat & fasilitas terlengkap</span>
                   </div>
-
-                  <div className="top-tags-right" onClick={(e) => e.stopPropagation()}>
-                    <button
-                      className="glass-action-btn"
-                      onClick={() => handleShareKos(featured, showToast)}
-                      title="Bagikan Link Kos"
-                    >
-                      <IconShare size={13} color="#404943" />
-                    </button>
-                    <button
-                      className="glass-action-btn"
-                      onClick={() => toggleCmp(featured.id)}
-                      title="Bandingkan"
-                    >
-                      <IconCompare size={14} color={cmp.includes(featured.id) ? '#174D35' : '#404943'} />
-                    </button>
-                    <button
-                      className="glass-action-btn"
-                      onClick={async () => {
-                        await api.post('/favorites', { kos_id: featured.id })
-                        if (showToast) showToast('✓ Ditambahkan ke favorit!')
-                        else alert('Ditambahkan ke favorit!')
-                      }}
-                      title="Simpan Favorit"
-                    >
-                      <IconHeart size={14} filled={isFav} />
-                    </button>
-                  </div>
+                  {totalSlides > 1 && (
+                    <div className="rec-slider-controls">
+                      <button
+                        type="button"
+                        className="rec-slide-arrow"
+                        disabled={activeSlide <= 0}
+                        onClick={() => setRecSlide((i) => Math.max(0, i - 1))}
+                        aria-label="Slide sebelumnya"
+                      >
+                        <IconChevronLeft size={14} color="currentColor" />
+                      </button>
+                      <span className="rec-slide-counter">{activeSlide + 1}/{totalSlides}</span>
+                      <button
+                        type="button"
+                        className="rec-slide-arrow"
+                        disabled={activeSlide >= totalSlides - 1}
+                        onClick={() => setRecSlide((i) => Math.min(totalSlides - 1, i + 1))}
+                        aria-label="Slide berikutnya"
+                      >
+                        <IconChevronRight size={14} color="currentColor" />
+                      </button>
+                    </div>
+                  )}
                 </div>
 
-                <div className="rec-card-body">
-                  <div className="body-top-row">
-                    <h4 className="rec-card-title">{featured.name}</h4>
-                  </div>
+                {!totalSlides ? (
+                  <p className="empty-text">Saat ini belum ada kos dengan kamar kosong tersedia.</p>
+                ) : (
+                  <>
+                    <div
+                      className="rec-carousel-viewport"
+                      onTouchStart={(e) => setTouchStartX(e.touches[0].clientX)}
+                      onTouchEnd={(e) => {
+                        if (touchStartX === null) return
+                        const diff = touchStartX - e.changedTouches[0].clientX
+                        if (diff > 40 && activeSlide < totalSlides - 1) setRecSlide(activeSlide + 1)
+                        else if (diff < -40 && activeSlide > 0) setRecSlide(activeSlide - 1)
+                        setTouchStartX(null)
+                      }}
+                    >
+                      <div
+                        className="rec-carousel-track"
+                        style={{ transform: `translateX(-${activeSlide * 100}%)` }}
+                      >
+                        {recList.map((featured, sIdx) => (
+                          <div key={featured.id} className="rec-carousel-slide">
+                            <div className="featured-rec-card" onClick={() => go('detail', featured.id)}>
+                              <div className="card-image-top">
+                                <img
+                                  src={getRoomImage(featured.image_url, sIdx)}
+                                  alt={featured.name}
+                                  className="rec-img"
+                                />
+                                <div className="gradient-overlay"></div>
 
-                  <div className="location-row">
-                    <IconMapPin size={12} color="#174D35" />
-                    <span className="location-text">{featured.address || featured.area}</span>
-                  </div>
+                                <div className="top-tags-left">
+                                  <span className="tag-type-white">{featured.kos_type}</span>
+                                  <span className="tag-verified">
+                                    <IconCheck size={10} color="#002113" />
+                                    <span>Terverifikasi</span>
+                                  </span>
+                                </div>
 
-                  <div className="facilities-pill-row">
-                    {(featured.facilities || ['WiFi', 'AC', 'Kamar Mandi Dalam']).slice(0, 3).map((f) => (
-                      <span key={f} className="amenity-chip">
-                        {f === 'WiFi' ? <IconWiFi size={11} /> : f === 'AC' ? <IconAC size={11} /> : <IconBath size={11} />}
-                        <span>{f}</span>
-                      </span>
-                    ))}
-                  </div>
+                                <div className="top-tags-right" onClick={(e) => e.stopPropagation()}>
+                                  <button
+                                    className="glass-action-btn"
+                                    onClick={() => handleShareKos(featured, showToast)}
+                                    title="Bagikan Link Kos"
+                                  >
+                                    <IconShare size={13} color="#404943" />
+                                  </button>
+                                  {!isAdmin && (
+                                    <>
+                                      <button
+                                        className="glass-action-btn"
+                                        onClick={() => toggleCmp(featured.id)}
+                                        title="Bandingkan"
+                                      >
+                                        <IconCompare size={14} color={cmp.includes(featured.id) ? '#174D35' : '#404943'} />
+                                      </button>
+                                      <button
+                                        className="glass-action-btn"
+                                        onClick={async () => {
+                                          await api.post('/favorites', { kos_id: featured.id })
+                                          if (showToast) showToast('✓ Ditambahkan ke favorit!')
+                                          else alert('Ditambahkan ke favorit!')
+                                        }}
+                                        title="Simpan Favorit"
+                                      >
+                                        <IconHeart size={14} filled={false} />
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
 
-                  <div className="rec-card-footer">
-                    <div className="footer-price-col">
-                      <span className="price-lead-label">Mulai dari</span>
-                      <div className="price-main-row">
-                        <b className="price-amount">{rupiah(featured.min_price)}</b>
-                        <span className="price-freq">/ bulan</span>
+                                <span className="rec-value-pill">
+                                  🏷️ {(featured.facilities || []).length} Fasilitas • {featured.available_rooms} Kamar Kosong
+                                </span>
+                              </div>
+
+                              <div className="rec-card-body">
+                                <div className="body-top-row">
+                                  <h4 className="rec-card-title">{featured.name}</h4>
+                                </div>
+
+                                <div className="location-row">
+                                  <IconMapPin size={12} color="#174D35" />
+                                  <span className="location-text">{featured.address || featured.area}</span>
+                                </div>
+
+                                <div className="facilities-pill-row">
+                                  {(featured.facilities || []).slice(0, 3).map((f) => (
+                                    <span key={f} className="amenity-chip">
+                                      {f === 'WiFi' ? <IconWiFi size={11} /> : f === 'AC' ? <IconAC size={11} /> : <IconBath size={11} />}
+                                      <span>{f}</span>
+                                    </span>
+                                  ))}
+                                  {(featured.facilities || []).length > 3 && (
+                                    <span className="amenity-chip">
+                                      <span>+{(featured.facilities || []).length - 3} lainnya</span>
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div className="rec-card-footer">
+                                  <div className="footer-price-col">
+                                    <span className="price-lead-label">Mulai dari</span>
+                                    <div className="price-main-row">
+                                      <b className="price-amount">{rupiah(featured.min_price)}</b>
+                                      <span className="price-freq">/ bulan</span>
+                                    </div>
+                                  </div>
+                                  <button className="btn-detail-small">
+                                    Lihat Detail
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
                       </div>
                     </div>
-                    <button className="btn-detail-small">
-                      Lihat Detail
-                    </button>
-                  </div>
-                </div>
-              </div>
+
+                    {totalSlides > 1 && (
+                      <div className="rec-carousel-dots">
+                        {recList.map((item, idx) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            className={`rec-dot-btn ${idx === activeSlide ? 'active' : ''}`}
+                            onClick={() => setRecSlide(idx)}
+                            aria-label={`Pilih rekomendasi ${idx + 1}`}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+              </>
             )
           }}
         </State>
@@ -581,14 +641,14 @@ export function Home({ go, tab, cmp = [], toggleCmp, showToast, userAvatar, curr
 
         <State s={latest}>
           {(rawList) => {
-            const list = rawList || []
+            const list = isAdmin ? (rawList || []) : (rawList || []).filter((k) => Number(k.available_rooms) > 0)
             const totalItems = list.length
             const totalPages = Math.ceil(totalItems / homeItemsPerPage) || 1
             const currentPage = Math.min(homePage, totalPages)
             const paginatedList = list.slice((currentPage - 1) * homeItemsPerPage, currentPage * homeItemsPerPage)
 
             if (!list.length) {
-              return <p className="empty-text">Belum ada kos terdaftar.</p>
+              return <p className="empty-text">{isAdmin ? 'Belum ada kos terdaftar.' : 'Belum ada kos dengan kamar kosong tersedia.'}</p>
             }
 
             return (
@@ -782,7 +842,8 @@ export function Explore({ go, extra, cmp = [], toggleCmp, showToast }) {
       <section className="explore-cards-feed-section">
         <State s={s}>
           {(rawList) => {
-            const list = rawList || []
+            const isAdmin = getUser()?.role === 'admin'
+            const list = isAdmin ? (rawList || []) : (rawList || []).filter((k) => Number(k.available_rooms) > 0)
             const totalItems = list.length
             const totalPages = Math.ceil(totalItems / itemsPerPage) || 1
             const currentPage = Math.min(page, totalPages)
@@ -792,8 +853,8 @@ export function Explore({ go, extra, cmp = [], toggleCmp, showToast }) {
               return (
                 <div className="compare-empty-box">
                   <div className="empty-circle-icon">🔍</div>
-                  <h3>Tidak ada kos ditemukan</h3>
-                  <p>Coba ubah kata kunci pencarian atau reset filter untuk melihat kos lainnya.</p>
+                  <h3>Tidak ada kos tersedia ditemukan</h3>
+                  <p>Coba ubah kata kunci pencarian atau reset filter untuk melihat kos yang masih memiliki kamar kosong.</p>
                   <button
                     className="figma-btn-primary"
                     onClick={() => { setSelectedType(''); setSelectedMax(''); setSelectedFacility(''); setQ('') }}
@@ -841,31 +902,35 @@ export function Explore({ go, extra, cmp = [], toggleCmp, showToast }) {
                             >
                               <IconShare size={13} color="#404943" />
                             </button>
-                            <button
-                              className="glass-icon-btn"
-                              onClick={() => toggleCmp(k.id)}
-                              title="Bandingkan"
-                            >
-                              <IconCompare size={14} color={cmp.includes(k.id) ? '#174D35' : '#404943'} />
-                            </button>
-                            <button
-                              className="glass-icon-btn"
-                              onClick={async () => {
-                                await api.post('/favorites', { kos_id: k.id })
-                                if (showToast) showToast('✓ Tersimpan di favorit!')
-                                else alert('Tersimpan di favorit!')
-                              }}
-                              title="Simpan Favorit"
-                            >
-                              <IconHeart size={14} color="#BA1A1A" />
-                            </button>
+                            {!isAdmin && (
+                              <>
+                                <button
+                                  className="glass-icon-btn"
+                                  onClick={() => toggleCmp(k.id)}
+                                  title="Bandingkan"
+                                >
+                                  <IconCompare size={14} color={cmp.includes(k.id) ? '#174D35' : '#404943'} />
+                                </button>
+                                <button
+                                  className="glass-icon-btn"
+                                  onClick={async () => {
+                                    await api.post('/favorites', { kos_id: k.id })
+                                    if (showToast) showToast('✓ Tersimpan di favorit!')
+                                    else alert('Tersimpan di favorit!')
+                                  }}
+                                  title="Simpan Favorit"
+                                >
+                                  <IconHeart size={14} color="#BA1A1A" />
+                                </button>
+                              </>
+                            )}
                           </div>
                         </div>
 
                         {/* Room Availability Badge (Bottom Left overlay) */}
                         <div className="room-availability-badge-overlay">
                           <span className={`scarcity-badge-inner ${k.available_rooms <= 1 ? 'scarcity' : 'normal'}`}>
-                            {k.available_rooms <= 1 ? `● Sisa ${k.available_rooms || 0} Kamar` : `● ${k.available_rooms} Kamar Tersedia`}
+                            {k.available_rooms <= 0 ? '● Penuh' : k.available_rooms === 1 ? '● Sisa 1 Kamar' : `● ${k.available_rooms} Kamar Tersedia`}
                           </span>
                         </div>
                       </div>
@@ -1228,19 +1293,27 @@ export function Compare({ cmp, toggleCmp, go }) {
 }
 
 // ---------------- Detail Kos ----------------
-export function Detail({ id, go, cmp = [], toggleCmp, showToast }) {
-  const s = useFetch(() => Promise.all([api.get('/kos/' + id), api.get('/favorites')]), [id])
+export function Detail({ id, go, cmp = [], toggleCmp, showToast, currentUser }) {
+  const isAdmin = (currentUser || getUser())?.role === 'admin'
+  const s = useFetch(
+    () => (isAdmin ? api.get('/kos/' + id).then((k) => [k, []]) : Promise.all([api.get('/kos/' + id), api.get('/favorites')])),
+    [id, isAdmin]
+  )
   const [fav, setFav] = useState(null)
+  const [editedKos, setEditedKos] = useState(null)
+  const [showEditModal, setShowEditModal] = useState(false)
 
   return (
     <State s={s}>
-      {([k, favs]) => {
+      {([rawKos, favs]) => {
+        const k = editedKos && editedKos.id === rawKos.id ? editedKos : rawKos
         const isFav = fav ?? favs.some((x) => x.id === k.id)
         const toggle = async () => {
           isFav ? await api.delete('/favorites/' + k.id) : await api.post('/favorites', { kos_id: k.id })
           setFav(!isFav)
           if (showToast) showToast(!isFav ? '✓ Ditambahkan ke favorit!' : 'Dihapus dari favorit')
         }
+        const visibleRooms = isAdmin ? (k.rooms || []) : (k.rooms || []).filter((r) => r.availability)
 
         return (
           <div className="figma-detail-wrapper">
@@ -1268,29 +1341,51 @@ export function Detail({ id, go, cmp = [], toggleCmp, showToast }) {
               </div>
 
               <div className="detail-actions-row">
-                <button className={`detail-action-pill ${isFav ? 'active-fav' : ''}`} onClick={toggle}>
-                  <IconHeart size={16} filled={isFav} />
-                  <span>{isFav ? 'Tersimpan' : 'Simpan Favorit'}</span>
-                </button>
-                {toggleCmp && (
-                  <button className={`detail-action-pill ${cmp.includes(k.id) ? 'active-cmp' : ''}`} onClick={() => toggleCmp(k.id)}>
-                    <IconCompare size={16} color={cmp.includes(k.id) ? '#174D35' : '#404943'} />
-                    <span>{cmp.includes(k.id) ? '✓ Dibandingkan' : 'Bandingkan'}</span>
-                  </button>
+                {isAdmin ? (
+                  <>
+                    <button
+                      type="button"
+                      className="figma-btn-primary"
+                      style={{ flex: 1, padding: '8px 14px', fontSize: 12 }}
+                      onClick={() => setShowEditModal(true)}
+                    >
+                      ✏️ Edit Kos & Kamar
+                    </button>
+                    <button className="detail-action-pill" onClick={() => handleShareKos(k, showToast)}>
+                      <IconShare size={16} color="#174D35" />
+                      <span>Bagikan</span>
+                    </button>
+                    <span className={`my-kos-rooms-badge ${k.available_rooms > 0 ? 'avail' : 'full'}`} style={{ padding: '7px 12px', fontSize: 11 }}>
+                      {k.available_rooms > 0 ? `● ${k.available_rooms} Kamar Kosong` : '● Kos Penuh'}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <button className={`detail-action-pill ${isFav ? 'active-fav' : ''}`} onClick={toggle}>
+                      <IconHeart size={16} filled={isFav} />
+                      <span>{isFav ? 'Tersimpan' : 'Simpan Favorit'}</span>
+                    </button>
+                    {toggleCmp && (
+                      <button className={`detail-action-pill ${cmp.includes(k.id) ? 'active-cmp' : ''}`} onClick={() => toggleCmp(k.id)}>
+                        <IconCompare size={16} color={cmp.includes(k.id) ? '#174D35' : '#404943'} />
+                        <span>{cmp.includes(k.id) ? '✓ Dibandingkan' : 'Bandingkan'}</span>
+                      </button>
+                    )}
+                    <button className="detail-action-pill" onClick={() => handleShareKos(k, showToast)}>
+                      <IconShare size={16} color="#174D35" />
+                      <span>Bagikan</span>
+                    </button>
+                    <a
+                      className="detail-whatsapp-btn"
+                      href={`https://wa.me/${(k.owner_phone || '').replace(/[^0-9]/g, '')}?text=Halo%20${encodeURIComponent(k.owner_name || 'Pemilik Kos')},%20saya%20tertarik%20dengan%20${encodeURIComponent(k.name)}%20di%20Kostara.`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <IconWhatsApp size={16} />
+                      <span>WhatsApp Pemilik</span>
+                    </a>
+                  </>
                 )}
-                <button className="detail-action-pill" onClick={() => handleShareKos(k, showToast)}>
-                  <IconShare size={16} color="#174D35" />
-                  <span>Bagikan</span>
-                </button>
-                <a
-                  className="detail-whatsapp-btn"
-                  href={`https://wa.me/${k.owner_phone}?text=Halo%20${encodeURIComponent(k.owner_name)},%20saya%20tertarik%20dengan%20${encodeURIComponent(k.name)}%20di%20Kostara.`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <IconWhatsApp size={16} />
-                  <span>WhatsApp Pemilik</span>
-                </a>
               </div>
             </div>
 
@@ -1302,7 +1397,11 @@ export function Detail({ id, go, cmp = [], toggleCmp, showToast }) {
                 </div>
                 <div>
                   <h3 className="block-title" style={{ margin: 0 }}>Bagikan Kos Ini</h3>
-                  <p className="share-sub">Ajak teman survei kos bareng atau kirimkan link ke orang tua</p>
+                  <p className="share-sub">
+                    {isAdmin
+                      ? 'Bagikan link iklan kos ini ke calon penyewa atau media sosial'
+                      : 'Ajak teman survei kos bareng atau kirimkan link ke orang tua'}
+                  </p>
                 </div>
               </div>
               <div className="share-btn-group">
@@ -1344,24 +1443,39 @@ export function Detail({ id, go, cmp = [], toggleCmp, showToast }) {
             </div>
 
             <div className="detail-content-block">
-              <h3 className="block-title">Daftar Kamar</h3>
+              <h3 className="block-title">{isAdmin ? 'Daftar Kamar' : 'Kamar Tersedia'}</h3>
               <div className="rooms-stack">
-                {(k.rooms || []).map((r) => (
-                  <div key={r.id} className="room-card-item" onClick={() => go('room', r.id)}>
-                    <div>
-                      <b className="room-card-name">Kamar {r.room_name}</b>
-                      <span className="room-card-size">📐 {r.size || '3x3 m'}</span>
+                {!visibleRooms.length ? (
+                  <p className="empty-text" style={{ margin: '4px 0' }}>
+                    {isAdmin ? 'Belum ada data kamar.' : 'Saat ini semua kamar di kos ini sudah penuh.'}
+                  </p>
+                ) : (
+                  visibleRooms.map((r) => (
+                    <div key={r.id} className="room-card-item" onClick={() => go('room', r.id)}>
+                      <div>
+                        <b className="room-card-name">Kamar {r.room_name}</b>
+                        <span className="room-card-size">📐 {r.size || '3x3 m'}</span>
+                      </div>
+                      <div className="room-card-right">
+                        <b className="room-card-price">{rupiah(r.price)}<small>/bln</small></b>
+                        <span className={`room-card-status ${r.availability ? 'available' : 'occupied'}`}>
+                          {r.availability ? '● Tersedia' : '● Terisi'}
+                        </span>
+                      </div>
                     </div>
-                    <div className="room-card-right">
-                      <b className="room-card-price">{rupiah(r.price)}<small>/bln</small></b>
-                      <span className={`room-card-status ${r.availability ? 'available' : 'occupied'}`}>
-                        {r.availability ? '● Tersedia' : '● Terisi'}
-                      </span>
-                    </div>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
             </div>
+
+            {isAdmin && showEditModal && (
+              <KosEditModal
+                kos={k}
+                onClose={() => setShowEditModal(false)}
+                onSaved={(updated) => setEditedKos(updated)}
+                showToast={showToast}
+              />
+            )}
           </div>
         )
       }}
@@ -1370,7 +1484,8 @@ export function Detail({ id, go, cmp = [], toggleCmp, showToast }) {
 }
 
 // ---------------- Detail Kamar ----------------
-export function Room({ id, go }) {
+export function Room({ id, go, back, currentUser }) {
+  const isAdmin = (currentUser || getUser())?.role === 'admin'
   const s = useFetch(() => api.get('/rooms/' + id), [id])
 
   return (
@@ -1407,16 +1522,27 @@ export function Room({ id, go }) {
             </p>
             <p className="parent-kos-address">{r.kos?.address || ''}</p>
 
-            <a
-              className="figma-btn-primary"
-              style={{ marginTop: 16, textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
-              href={`https://wa.me/${(r.kos?.owner_phone || '').replace(/[^0-9]/g, '')}?text=Halo,%20saya%20tertarik%20dengan%20kamar%20${encodeURIComponent(r.room_name || 'ini')}%20di%20${encodeURIComponent(r.kos?.name || 'kos Anda')}.`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <IconWhatsApp size={16} color="#FFFFFF" />
-              <span>Hubungi Pemilik Kos</span>
-            </a>
+            {isAdmin ? (
+              <button
+                type="button"
+                className="figma-btn-primary"
+                style={{ marginTop: 16 }}
+                onClick={() => (back ? back() : r.kos?.id && go('detail', r.kos.id))}
+              >
+                Kembali ke Detail Kos
+              </button>
+            ) : (
+              <a
+                className="figma-btn-primary"
+                style={{ marginTop: 16, textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+                href={`https://wa.me/${(r.kos?.owner_phone || '').replace(/[^0-9]/g, '')}?text=Halo,%20saya%20tertarik%20dengan%20kamar%20${encodeURIComponent(r.room_name || 'ini')}%20di%20${encodeURIComponent(r.kos?.name || 'kos Anda')}.`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <IconWhatsApp size={16} color="#FFFFFF" />
+                <span>Hubungi Pemilik Kos</span>
+              </a>
+            )}
           </div>
         </div>
       )}
@@ -1749,7 +1875,7 @@ export function Profile({ logout, go, tab, userAvatar, setUserAvatar, showToast,
             <span className="shortcut-arrow">→</span>
           </div>
 
-          <div className="post-kos-shortcut-card" onClick={() => (tab ? tab('postKos') : go('postKos'))}>
+          <div className="post-kos-shortcut-card" onClick={() => go('postKos')}>
             <div className="shortcut-icon-box">
               <IconPlus size={20} color="#174D35" />
             </div>
@@ -2193,7 +2319,7 @@ export function PostKos({ go, back, tab, showToast }) {
           <button
             type="button"
             className="btn-cancel-post"
-            onClick={() => (tab ? tab('manageKos') : back ? back() : go('explore'))}
+            onClick={() => (back ? back() : tab ? tab('dashboard') : go('explore'))}
             disabled={submitting}
           >
             Batal
@@ -2509,7 +2635,7 @@ export function AdminDashboard({ go, tab, showToast, currentUser }) {
 
       {/* Aksi Cepat */}
       <div className="admin-quick-actions">
-        <button type="button" className="admin-action-card" onClick={() => tab('postKos')}>
+        <button type="button" className="admin-action-card" onClick={() => go('postKos')}>
           <span style={{ fontSize: 18 }}>➕</span>
           <span className="admin-action-title">Pasang Kos Baru</span>
           <span className="admin-action-sub">Tambah iklan kos, kamar, & fasilitas baru</span>
@@ -2664,7 +2790,7 @@ export function ManageKos({ go, tab, cmp = [], toggleCmp, showToast }) {
             <h1 className="explore-main-heading">Kelola Kos Saya</h1>
             <p className="explore-subtitle">Riwayat unggahan kos, ubah kamar kosong & fasilitas</p>
           </div>
-          <button type="button" className="btn-my-kos-add" onClick={() => tab('postKos')}>
+          <button type="button" className="btn-my-kos-add" onClick={() => go('postKos')}>
             <IconPlus size={12} color="#FFFFFF" />
             <span>Tambah</span>
           </button>
@@ -2724,7 +2850,7 @@ export function ManageKos({ go, tab, cmp = [], toggleCmp, showToast }) {
             <h3>{myKos.length ? 'Kos tidak ditemukan' : 'Belum ada unggahan kos'}</h3>
             <p>{myKos.length ? 'Coba kata kunci atau filter lain.' : 'Tambahkan iklan kos pertamamu untuk mulai mengelola kamar dan fasilitas.'}</p>
             {!myKos.length && (
-              <button type="button" className="figma-btn-primary" onClick={() => tab('postKos')} style={{ marginTop: 12 }}>
+              <button type="button" className="figma-btn-primary" onClick={() => go('postKos')} style={{ marginTop: 12 }}>
                 + Pasang Kos Baru
               </button>
             )}

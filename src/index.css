@@ -657,6 +657,94 @@ body {
   width: 100%;
 }
 
+/* Carousel / Slide Rekomendasi */
+.rec-slider-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.rec-slide-arrow {
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  border: 1px solid var(--figma-surface-mint-3);
+  background: var(--figma-surface);
+  color: var(--figma-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: var(--figma-shadow-card);
+  transition: all 0.2s ease;
+}
+.rec-slide-arrow:hover:not(:disabled) {
+  background: var(--figma-primary);
+  color: #FFFFFF;
+}
+.rec-slide-arrow:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.rec-slide-counter {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--figma-primary);
+  min-width: 32px;
+  text-align: center;
+}
+.rec-carousel-viewport {
+  width: 100%;
+  overflow: hidden;
+  border-radius: 16px;
+}
+.rec-carousel-track {
+  display: flex;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+.rec-carousel-slide {
+  flex: 0 0 100%;
+  width: 100%;
+  min-width: 100%;
+}
+.rec-carousel-dots {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+.rec-dot-btn {
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border-radius: 9999px;
+  border: none;
+  background: var(--figma-surface-mint-3);
+  cursor: pointer;
+  transition: all 0.25s ease;
+}
+.rec-dot-btn.active {
+  width: 20px;
+  background: var(--figma-primary);
+}
+.rec-value-pill {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  background: rgba(23, 77, 53, 0.88);
+  backdrop-filter: blur(4px);
+  color: #FFFFFF;
+  font-size: 10px;
+  font-weight: 600;
+  z-index: 2;
+}
+
 .featured-rec-card {
   width: 100%;
   background: var(--figma-surface);
