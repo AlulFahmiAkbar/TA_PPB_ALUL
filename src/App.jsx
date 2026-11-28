@@ -1,13 +1,20 @@
 import { useState, useEffect } from 'react'
 import { setToken, getToken, getUser, setUser, api } from './api'
-import { Login, Home, Explore, Detail, Room, Favorites, Compare, Profile, PostKos } from './pages.jsx'
-import { IconHome, IconSearch, IconHeart, IconCompare, IconUser } from './icons.jsx'
+import { Login, Home, Explore, Detail, Room, Favorites, Compare, Profile, PostKos, AdminDashboard, ManageKos } from './pages.jsx'
+import { IconHome, IconSearch, IconHeart, IconCompare, IconUser, IconDashboard, IconBuilding, IconPlusCircle } from './icons.jsx'
 
-const TABS = [
+const USER_TABS = [
   ['home', IconHome, 'Beranda'],
   ['explore', IconSearch, 'Jelajah'],
   ['favorites', IconHeart, 'Favorit'],
   ['compare', IconCompare, 'Bandingkan'],
+  ['profile', IconUser, 'Profil']
+]
+
+const ADMIN_TABS = [
+  ['dashboard', IconDashboard, 'Dashboard'],
+  ['manageKos', IconBuilding, 'Kelola Kos'],
+  ['postKos', IconPlusCircle, 'Pasang Kos'],
   ['profile', IconUser, 'Profil']
 ]
 
@@ -19,7 +26,9 @@ const PAGES = {
   favorites: Favorites,
   compare: Compare,
   profile: Profile,
-  postKos: PostKos
+  postKos: PostKos,
+  dashboard: AdminDashboard,
+  manageKos: ManageKos
 }
 
 export default function App() {
@@ -27,20 +36,23 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState(() => getUser())
   const [userAvatar, setUserAvatar] = useState(() => localStorage.getItem('kostara_user_avatar') || getUser()?.avatar || '')
   const [stack, setStack] = useState(() => {
+    const initialRole = getUser()?.role
     try {
       const params = new URLSearchParams(window.location.search)
       const kosId = params.get('kos')
-      if (kosId) return [{ name: 'home' }, { name: 'detail', id: kosId }]
+      if (kosId) return [{ name: initialRole === 'admin' ? 'dashboard' : 'home' }, { name: 'detail', id: kosId }]
       const tabParam = params.get('tab')
-      if (tabParam && ['home', 'explore', 'favorites', 'compare', 'profile'].includes(tabParam)) {
+      if (tabParam && ['home', 'explore', 'favorites', 'compare', 'profile', 'dashboard', 'manageKos', 'postKos'].includes(tabParam)) {
         return [{ name: tabParam }]
       }
     } catch {}
-    return [{ name: 'home' }]
+    return [{ name: initialRole === 'admin' ? 'dashboard' : 'home' }]
   })
   const [cmp, setCmp] = useState(() => JSON.parse(localStorage.getItem('kostara_cmp') || '[]'))
   const [toast, setToast] = useState('')
   const view = stack[stack.length - 1]
+  const isAdmin = currentUser?.role === 'admin'
+  const TABS = isAdmin ? ADMIN_TABS : USER_TABS
 
   // Auto-sync / refresh user profile & avatar from server in background on startup and window focus
   useEffect(() => {
@@ -56,6 +68,9 @@ export default function App() {
             localStorage.setItem('kostara_user_avatar', ava)
           } else {
             localStorage.removeItem('kostara_user_avatar')
+          }
+          if (u.role === 'admin') {
+            setStack((prev) => (prev.length === 1 && prev[0].name === 'home' ? [{ name: 'dashboard' }] : prev))
           }
         }
       }).catch(() => {})
@@ -119,14 +134,19 @@ export default function App() {
           const freshUser = getUser()
           setCurrentUser(freshUser)
           setUserAvatar(localStorage.getItem('kostara_user_avatar') || freshUser?.avatar || '')
+          setStack([{ name: freshUser?.role === 'admin' ? 'dashboard' : 'home' }])
           setAuthed(true)
         }}
       />
     )
   }
 
-  const Page = PAGES[view.name]
-  const active = stack.length === 1 ? view.name : ['detail', 'room'].includes(view.name) ? 'explore' : view.name
+  const Page = PAGES[view.name] || (isAdmin ? AdminDashboard : Home)
+  const active = stack.length === 1
+    ? view.name
+    : ['detail', 'room'].includes(view.name)
+    ? (isAdmin ? 'manageKos' : 'explore')
+    : view.name
 
   return (
     <div className="figma-pwa-container">
@@ -149,10 +169,14 @@ export default function App() {
           )}
         </div>
 
-        <div className="header-center" onClick={() => tab('home')}>
+        <div className="header-center" onClick={() => tab(isAdmin ? 'dashboard' : 'home')}>
           <div className="brand-title-figma">KOSTARA</div>
           <span className="brand-sub-figma">
-            {view.name === 'home'
+            {view.name === 'dashboard'
+              ? 'Dashboard Pemilik'
+              : view.name === 'manageKos'
+              ? 'Kelola Kos'
+              : view.name === 'home'
               ? 'Beranda'
               : view.name === 'explore'
               ? 'Jelajah'

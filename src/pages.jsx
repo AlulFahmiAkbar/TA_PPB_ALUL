@@ -1568,7 +1568,7 @@ export function Favorites({ go, cmp = [], toggleCmp, showToast }) {
 }
 
 // ---------------- Profil ----------------
-export function Profile({ logout, go, cmp = [], toggleCmp, userAvatar, setUserAvatar, showToast, currentUser, setCurrentUser }) {
+export function Profile({ logout, go, tab, userAvatar, setUserAvatar, showToast, currentUser, setCurrentUser }) {
   const cachedUser = currentUser || getUser()
   const s = useFetch(() => api.get('/auth/me'))
   const activeUser = s.data || cachedUser
@@ -1581,25 +1581,6 @@ export function Profile({ logout, go, cmp = [], toggleCmp, userAvatar, setUserAv
   }))
   const [avatar, setAvatar] = useState(userAvatar || cachedUser?.avatar || '')
   const [uploading, setUploading] = useState(false)
-
-  // State CRUD Riwayat Unggahan Kos (Khusus Admin / Pemilik Kos)
-  const [myKos, setMyKos] = useState([])
-  const [myKosLoading, setMyKosLoading] = useState(false)
-  const [myKosErr, setMyKosErr] = useState('')
-  const [editingKos, setEditingKos] = useState(null)
-  const [editForm, setEditForm] = useState(null)
-  const [savingEdit, setSavingEdit] = useState(false)
-  const [confirmDeleteId, setConfirmDeleteId] = useState(null)
-  const [deletingId, setDeletingId] = useState(null)
-
-  const loadMyKos = () => {
-    setMyKosLoading(true)
-    setMyKosErr('')
-    api.get('/my-kos')
-      .then((list) => setMyKos(list || []))
-      .catch((e) => setMyKosErr(e.message || 'Gagal memuat riwayat unggahan kos'))
-      .finally(() => setMyKosLoading(false))
-  }
 
   useEffect(() => {
     if (s.data) {
@@ -1618,93 +1599,6 @@ export function Profile({ logout, go, cmp = [], toggleCmp, userAvatar, setUserAv
       }
     }
   }, [s.data])
-
-  useEffect(() => {
-    if (isAdmin) {
-      loadMyKos()
-    }
-  }, [isAdmin])
-
-  const openEditKos = (k) => {
-    const firstRoom = (k.rooms && k.rooms[0]) || {}
-    setEditingKos(k)
-    setEditForm({
-      name: k.name || '',
-      kos_type: k.kos_type || 'Campur',
-      area: k.area || 'Tembalang',
-      address: k.address || '',
-      description: k.description || '',
-      price: k.min_price || firstRoom.price || '',
-      room_name: firstRoom.room_name || 'Kamar Standard AC',
-      size: firstRoom.size || '3x4 m',
-      available_count: k.available_rooms ?? (k.rooms || []).filter((r) => r.availability).length,
-      facilities: [...(k.facilities || [])],
-      owner_name: k.owner_name || '',
-      owner_phone: k.owner_phone || ''
-    })
-  }
-
-  const toggleEditFacility = (fac) => {
-    setEditForm((prev) => {
-      if (!prev) return prev
-      const has = prev.facilities.includes(fac)
-      return {
-        ...prev,
-        facilities: has ? prev.facilities.filter((f) => f !== fac) : [...prev.facilities, fac]
-      }
-    })
-  }
-
-  const handleSaveEditKos = async (e) => {
-    e.preventDefault()
-    if (!editingKos || !editForm) return
-    if (!editForm.name.trim()) {
-      alert('Nama kos wajib diisi')
-      return
-    }
-    setSavingEdit(true)
-    try {
-      const updated = await api.put('/kos/' + editingKos.id, {
-        name: editForm.name.trim(),
-        kos_type: editForm.kos_type,
-        area: editForm.area,
-        address: editForm.address.trim() || editForm.area,
-        description: editForm.description.trim(),
-        price: Number(editForm.price) || 0,
-        room_name: editForm.room_name.trim() || 'Kamar Standard AC',
-        size: editForm.size.trim() || '3x4 m',
-        available_count: Math.max(0, Number(editForm.available_count) || 0),
-        facilities: editForm.facilities,
-        owner_name: editForm.owner_name.trim(),
-        owner_phone: editForm.owner_phone.trim()
-      })
-      setMyKos((prev) => prev.map((item) => (item.id === editingKos.id ? updated : item)))
-      setEditingKos(null)
-      setEditForm(null)
-      if (showToast) showToast('✓ Data kos berhasil diperbarui!')
-    } catch (err) {
-      alert('Gagal menyimpan perubahan: ' + (err.message || 'Terjadi kesalahan'))
-    } finally {
-      setSavingEdit(false)
-    }
-  }
-
-  const handleDeleteKos = async (kosId) => {
-    setDeletingId(kosId)
-    try {
-      await api.delete('/kos/' + kosId)
-      setMyKos((prev) => prev.filter((item) => item.id !== kosId))
-      setConfirmDeleteId(null)
-      if (cmp.includes(kosId) && toggleCmp) {
-        toggleCmp(kosId)
-      }
-      if (showToast) showToast('✓ Kos berhasil dihapus')
-    } catch (err) {
-      alert('Gagal menghapus kos: ' + (err.message || 'Terjadi kesalahan'))
-    } finally {
-      setDeletingId(null)
-    }
-  }
 
   const handleAvatarFile = async (e) => {
     const file = e.target.files?.[0]
@@ -1756,10 +1650,6 @@ export function Profile({ logout, go, cmp = [], toggleCmp, userAvatar, setUserAv
       setMsg(x.message)
     }
   }
-
-  const editFacilityChoices = editForm
-    ? Array.from(new Set([...AVAILABLE_FACILITIES, ...(editForm.facilities || [])]))
-    : AVAILABLE_FACILITIES
 
   return (
     <div className="figma-profile-wrapper">
@@ -1845,17 +1735,30 @@ export function Profile({ logout, go, cmp = [], toggleCmp, userAvatar, setUserAv
         </form>
       )}
 
-      {/* Quick Action: Post Kos Shortcut */}
+      {/* Quick Action Shortcuts */}
       {go && (isAdmin ? (
-        <div className="post-kos-shortcut-card" onClick={() => go('postKos')}>
-          <div className="shortcut-icon-box">
-            <IconPlus size={20} color="#174D35" />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div className="post-kos-shortcut-card" onClick={() => (tab ? tab('manageKos') : go('manageKos'))}>
+            <div className="shortcut-icon-box">
+              <span style={{ fontSize: 18 }}>🏢</span>
+            </div>
+            <div className="shortcut-text-col">
+              <h4 className="shortcut-title">Kelola Riwayat Unggahan Kos</h4>
+              <p className="shortcut-desc">Ubah jumlah kamar kosong, fasilitas, harga, atau hapus iklan kosmu.</p>
+            </div>
+            <span className="shortcut-arrow">→</span>
           </div>
-          <div className="shortcut-text-col">
-            <h4 className="shortcut-title">Pasang Iklan Kos Baru</h4>
-            <p className="shortcut-desc">Punya kos untuk disewakan? Iklankan kosmu dengan cepat & gratis di Kostara.</p>
+
+          <div className="post-kos-shortcut-card" onClick={() => (tab ? tab('postKos') : go('postKos'))}>
+            <div className="shortcut-icon-box">
+              <IconPlus size={20} color="#174D35" />
+            </div>
+            <div className="shortcut-text-col">
+              <h4 className="shortcut-title">Pasang Iklan Kos Baru</h4>
+              <p className="shortcut-desc">Punya kos untuk disewakan? Iklankan kosmu dengan cepat & gratis di Kostara.</p>
+            </div>
+            <span className="shortcut-arrow">→</span>
           </div>
-          <span className="shortcut-arrow">→</span>
         </div>
       ) : (
         <div
@@ -1875,284 +1778,6 @@ export function Profile({ logout, go, cmp = [], toggleCmp, userAvatar, setUserAv
           </div>
         </div>
       ))}
-
-      {/* Riwayat Unggahan Kos (CRUD Khusus Admin / Pemilik Kos) */}
-      {isAdmin && (
-        <section className="my-kos-section">
-          <div className="my-kos-header-row">
-            <div className="my-kos-title-group">
-              <h3 className="block-title" style={{ margin: 0 }}>Riwayat Unggahan Kos</h3>
-              <span className="my-kos-count-badge">{myKos.length} Kos</span>
-            </div>
-            {go && (
-              <button type="button" className="btn-my-kos-add" onClick={() => go('postKos')}>
-                <IconPlus size={12} color="#FFFFFF" />
-                <span>Tambah</span>
-              </button>
-            )}
-          </div>
-
-          {myKosLoading ? (
-            <p className="empty-text">Memuat riwayat unggahan kos…</p>
-          ) : myKosErr ? (
-            <div className="figma-error-banner">
-              <p>⚠ {myKosErr}</p>
-            </div>
-          ) : !myKos.length ? (
-            <p className="empty-text">Belum ada kos yang diunggah. Tekan tombol <b>+ Tambah</b> untuk memasang iklan kos.</p>
-          ) : (
-            <div className="my-kos-list">
-              {myKos.map((k, idx) => (
-                <div key={k.id} className="my-kos-card">
-                  <div className="my-kos-card-top">
-                    <img src={getRoomImage(k.image_url, idx)} alt={k.name} className="my-kos-thumb" />
-                    <div className="my-kos-info">
-                      <div className="my-kos-name-row">
-                        <h4 className="my-kos-name">{k.name}</h4>
-                        <span className="my-kos-type-tag">{k.kos_type}</span>
-                      </div>
-                      <span className="my-kos-meta">📍 {k.area || k.address}</span>
-                      <div className="my-kos-stats-row">
-                        <span className="my-kos-price">{rupiah(k.min_price)}/bln</span>
-                        <span className={`my-kos-rooms-badge ${k.available_rooms > 0 ? 'avail' : 'full'}`}>
-                          {k.available_rooms > 0 ? `${k.available_rooms} Kamar Kosong` : 'Penuh (0 Kosong)'}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {!!(k.facilities && k.facilities.length) && (
-                    <div className="my-kos-facs-row">
-                      {k.facilities.slice(0, 4).map((f) => (
-                        <span key={f} className="my-kos-fac-chip">{f}</span>
-                      ))}
-                      {k.facilities.length > 4 && (
-                        <span className="my-kos-fac-chip">+{k.facilities.length - 4} lainnya</span>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="my-kos-actions-row">
-                    <button type="button" className="btn-crud-edit" onClick={() => openEditKos(k)}>
-                      ✏️ Edit Kos & Kamar
-                    </button>
-                    {go && (
-                      <button type="button" className="btn-crud-view" onClick={() => go('detail', k.id)}>
-                        Lihat
-                      </button>
-                    )}
-                    {confirmDeleteId === k.id ? (
-                      <>
-                        <button
-                          type="button"
-                          className="btn-crud-confirm-del"
-                          disabled={deletingId === k.id}
-                          onClick={() => handleDeleteKos(k.id)}
-                        >
-                          {deletingId === k.id ? 'Menghapus…' : 'Yakin Hapus?'}
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-crud-view"
-                          onClick={() => setConfirmDeleteId(null)}
-                        >
-                          Batal
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        className="btn-crud-delete"
-                        onClick={() => setConfirmDeleteId(k.id)}
-                      >
-                        🗑️ Hapus
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* Modal Edit Kos (Ubah Jumlah Kamar Kosong, Harga, Fasilitas, & Info Kos) */}
-      {editingKos && editForm && (
-        <div className="edit-kos-modal-backdrop" onClick={() => setEditingKos(null)}>
-          <div className="edit-kos-modal-card" onClick={(e) => e.stopPropagation()}>
-            <div className="edit-kos-modal-header">
-              <h3>Edit Kos & Kamar</h3>
-              <button type="button" className="edit-kos-modal-close" onClick={() => setEditingKos(null)}>
-                <IconClose size={14} color="#404943" />
-              </button>
-            </div>
-
-            <form className="edit-kos-modal-body" onSubmit={handleSaveEditKos}>
-              <div className="figma-input-group">
-                <label>Nama Kos *</label>
-                <input
-                  type="text"
-                  value={editForm.name}
-                  onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                  required
-                />
-              </div>
-
-              <div className="form-two-cols">
-                <div className="figma-input-group">
-                  <label>Tipe Kos</label>
-                  <select
-                    value={editForm.kos_type}
-                    onChange={(e) => setEditForm({ ...editForm, kos_type: e.target.value })}
-                  >
-                    <option value="Putra">Putra</option>
-                    <option value="Putri">Putri</option>
-                    <option value="Campur">Campur</option>
-                  </select>
-                </div>
-                <div className="figma-input-group">
-                  <label>Area / Wilayah</label>
-                  <select
-                    value={editForm.area}
-                    onChange={(e) => setEditForm({ ...editForm, area: e.target.value })}
-                  >
-                    {AREAS.map((a) => (
-                      <option key={a} value={a}>{a}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="figma-input-group">
-                <label>Alamat Lengkap</label>
-                <input
-                  type="text"
-                  value={editForm.address}
-                  onChange={(e) => setEditForm({ ...editForm, address: e.target.value })}
-                />
-              </div>
-
-              <div className="figma-input-group">
-                <label>Jumlah Kamar Kosong (Tersedia)</label>
-                <div className="room-count-stepper">
-                  <button
-                    type="button"
-                    className="stepper-btn"
-                    disabled={Number(editForm.available_count) <= 0}
-                    onClick={() => setEditForm((p) => ({ ...p, available_count: Math.max(0, Number(p.available_count) - 1) }))}
-                  >
-                    −
-                  </button>
-                  <input
-                    type="number"
-                    min="0"
-                    max="50"
-                    className="stepper-input"
-                    value={editForm.available_count}
-                    onChange={(e) => setEditForm({ ...editForm, available_count: Math.max(0, Math.min(50, Number(e.target.value) || 0)) })}
-                  />
-                  <button
-                    type="button"
-                    className="stepper-btn"
-                    onClick={() => setEditForm((p) => ({ ...p, available_count: Math.min(50, Number(p.available_count) + 1) }))}
-                  >
-                    +
-                  </button>
-                  <span className={`stepper-status-hint ${Number(editForm.available_count) > 0 ? 'avail' : 'full'}`}>
-                    {Number(editForm.available_count) > 0 ? `${editForm.available_count} Kamar Kosong` : 'Penuh'}
-                  </span>
-                </div>
-              </div>
-
-              <div className="form-two-cols">
-                <div className="figma-input-group">
-                  <label>Harga Sewa / bln (Rp)</label>
-                  <input
-                    type="number"
-                    value={editForm.price}
-                    onChange={(e) => setEditForm({ ...editForm, price: e.target.value })}
-                    required
-                  />
-                </div>
-                <div className="figma-input-group">
-                  <label>Ukuran Kamar</label>
-                  <input
-                    type="text"
-                    value={editForm.size}
-                    onChange={(e) => setEditForm({ ...editForm, size: e.target.value })}
-                  />
-                </div>
-              </div>
-
-              <div className="figma-input-group">
-                <label>Tipe Kamar</label>
-                <input
-                  type="text"
-                  value={editForm.room_name}
-                  onChange={(e) => setEditForm({ ...editForm, room_name: e.target.value })}
-                />
-              </div>
-
-              <div className="figma-input-group">
-                <label>Fasilitas Kos ({editForm.facilities.length} dipilih)</label>
-                <div className="facilities-checkbox-grid">
-                  {editFacilityChoices.map((fac) => {
-                    const active = editForm.facilities.includes(fac)
-                    return (
-                      <button
-                        key={fac}
-                        type="button"
-                        className={`facility-check-chip ${active ? 'checked' : ''}`}
-                        onClick={() => toggleEditFacility(fac)}
-                      >
-                        <span className="checkbox-square">{active ? '✓' : ''}</span>
-                        <span className="chip-label-text">{fac}</span>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-
-              <div className="figma-input-group">
-                <label>Deskripsi Kos</label>
-                <textarea
-                  rows={3}
-                  value={editForm.description}
-                  onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
-                />
-              </div>
-
-              <div className="form-two-cols">
-                <div className="figma-input-group">
-                  <label>Nama Pemilik</label>
-                  <input
-                    type="text"
-                    value={editForm.owner_name}
-                    onChange={(e) => setEditForm({ ...editForm, owner_name: e.target.value })}
-                  />
-                </div>
-                <div className="figma-input-group">
-                  <label>No. WhatsApp</label>
-                  <input
-                    type="text"
-                    value={editForm.owner_phone}
-                    onChange={(e) => setEditForm({ ...editForm, owner_phone: e.target.value })}
-                  />
-                </div>
-              </div>
-
-              <div className="edit-kos-modal-footer">
-                <button type="button" className="btn-cancel-post" onClick={() => setEditingKos(null)}>
-                  Batal
-                </button>
-                <button type="submit" className="figma-btn-primary" disabled={savingEdit} style={{ flex: 2 }}>
-                  {savingEdit ? 'Menyimpan…' : 'Simpan Perubahan'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
 
       <div className="detail-content-block about-kostara-card" style={{ marginTop: 20 }}>
         <h3 className="block-title">Tentang Kostara</h3>
@@ -2568,7 +2193,7 @@ export function PostKos({ go, back, tab, showToast }) {
           <button
             type="button"
             className="btn-cancel-post"
-            onClick={() => back ? back() : go('explore')}
+            onClick={() => (tab ? tab('manageKos') : back ? back() : go('explore'))}
             disabled={submitting}
           >
             Batal
@@ -2582,6 +2207,637 @@ export function PostKos({ go, back, tab, showToast }) {
           </button>
         </div>
       </form>
+    </div>
+  )
+}
+
+// ---------------- Shared Edit Kos Modal (Dipakai AdminDashboard & ManageKos) ----------------
+function KosEditModal({ kos, onClose, onSaved, showToast }) {
+  const firstRoom = (kos?.rooms && kos.rooms[0]) || {}
+  const [editForm, setEditForm] = useState({
+    name: kos?.name || '',
+    kos_type: kos?.kos_type || 'Campur',
+    area: kos?.area || 'Tembalang',
+    address: kos?.address || '',
+    description: kos?.description || '',
+    price: kos?.min_price || firstRoom.price || '',
+    room_name: firstRoom.room_name || 'Kamar Standard AC',
+    size: firstRoom.size || '3x4 m',
+    available_count: kos?.available_rooms ?? (kos?.rooms || []).filter((r) => r.availability).length,
+    facilities: [...(kos?.facilities || [])],
+    owner_name: kos?.owner_name || '',
+    owner_phone: kos?.owner_phone || ''
+  })
+  const [saving, setSaving] = useState(false)
+
+  if (!kos) return null
+
+  const editFacilityChoices = Array.from(new Set([...AVAILABLE_FACILITIES, ...(editForm.facilities || [])]))
+
+  const toggleFacility = (fac) => {
+    setEditForm((prev) => {
+      const has = prev.facilities.includes(fac)
+      return {
+        ...prev,
+        facilities: has ? prev.facilities.filter((f) => f !== fac) : [...prev.facilities, fac]
+      }
+    })
+  }
+
+  const handleSave = async (e) => {
+    e.preventDefault()
+    if (!editForm.name.trim()) {
+      alert('Nama kos wajib diisi')
+      return
+    }
+    setSaving(true)
+    try {
+      const updated = await api.put('/kos/' + kos.id, {
+        name: editForm.name.trim(),
+        kos_type: editForm.kos_type,
+        area: editForm.area,
+        address: editForm.address.trim() || editForm.area,
+        description: editForm.description.trim(),
+        price: Number(editForm.price) || 0,
+        room_name: editForm.room_name.trim() || 'Kamar Standard AC',
+        size: editForm.size.trim() || '3x4 m',
+        available_count: Math.max(0, Number(editForm.available_count) || 0),
+        facilities: editForm.facilities,
+        owner_name: editForm.owner_name.trim(),
+        owner_phone: editForm.owner_phone.trim()
+      })
+      onSaved(updated)
+      onClose()
+      if (showToast) showToast('✓ Data kos berhasil diperbarui!')
+    } catch (err) {
+      alert('Gagal menyimpan perubahan: ' + (err.message || 'Terjadi kesalahan'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="edit-kos-modal-backdrop" onClick={onClose}>
+      <div className="edit-kos-modal-card" onClick={(e) => e.stopPropagation()}>
+        <div className="edit-kos-modal-header">
+          <h3>Edit Kos, Kamar & Fasilitas</h3>
+          <button type="button" className="edit-kos-modal-close" onClick={onClose}>
+            <IconClose size={14} color="#404943" />
+          </button>
+        </div>
+
+        <form className="edit-kos-modal-body" onSubmit={handleSave}>
+          <div className="figma-input-group">
+            <label>Nama Kos *</label>
+            <input
+              type="text"
+              value={editForm.name}
+              onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+              required
+            />
+          </div>
+
+          <div className="form-two-cols">
+            <div className="figma-input-group">
+              <label>Tipe Kos</label>
+              <select
+                value={editForm.kos_type}
+                onChange={(e) => setEditForm({ ...editForm, kos_type: e.target.value })}
+              >
+                <option value="Putra">Putra</option>
+                <option value="Putri">Putri</option>
+                <option value="Campur">Campur</option>
+              </select>
+            </div>
+            <div className="figma-input-group">
+              <label>Area / Wilayah</label>
+              <select
+                value={editForm.area}
+                onChange={(e) => setEditForm({ ...editForm, area: e.target.value })}
+              >
+                {AREAS.map((a) => (
+                  <option key={a} value={a}>{a}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="figma-input-group">
+            <label>Alamat Lengkap</label>
+            <input
+              type="text"
+              value={editForm.address}
+              onChange={(e) => setEditForm({ ...editForm, address: e.target.value })}
+            />
+          </div>
+
+          <div className="figma-input-group">
+            <label>Jumlah Kamar Kosong (Tersedia)</label>
+            <div className="room-count-stepper">
+              <button
+                type="button"
+                className="stepper-btn"
+                disabled={Number(editForm.available_count) <= 0}
+                onClick={() => setEditForm((p) => ({ ...p, available_count: Math.max(0, Number(p.available_count) - 1) }))}
+              >
+                −
+              </button>
+              <input
+                type="number"
+                min="0"
+                max="50"
+                className="stepper-input"
+                value={editForm.available_count}
+                onChange={(e) => setEditForm({ ...editForm, available_count: Math.max(0, Math.min(50, Number(e.target.value) || 0)) })}
+              />
+              <button
+                type="button"
+                className="stepper-btn"
+                onClick={() => setEditForm((p) => ({ ...p, available_count: Math.min(50, Number(p.available_count) + 1) }))}
+              >
+                +
+              </button>
+              <span className={`stepper-status-hint ${Number(editForm.available_count) > 0 ? 'avail' : 'full'}`}>
+                {Number(editForm.available_count) > 0 ? `${editForm.available_count} Kamar Kosong` : 'Penuh'}
+              </span>
+            </div>
+          </div>
+
+          <div className="form-two-cols">
+            <div className="figma-input-group">
+              <label>Harga Sewa / bln (Rp)</label>
+              <input
+                type="number"
+                value={editForm.price}
+                onChange={(e) => setEditForm({ ...editForm, price: e.target.value })}
+                required
+              />
+            </div>
+            <div className="figma-input-group">
+              <label>Ukuran Kamar</label>
+              <input
+                type="text"
+                value={editForm.size}
+                onChange={(e) => setEditForm({ ...editForm, size: e.target.value })}
+              />
+            </div>
+          </div>
+
+          <div className="figma-input-group">
+            <label>Tipe Kamar</label>
+            <input
+              type="text"
+              value={editForm.room_name}
+              onChange={(e) => setEditForm({ ...editForm, room_name: e.target.value })}
+            />
+          </div>
+
+          <div className="figma-input-group">
+            <label>Fasilitas Kos ({editForm.facilities.length} dipilih)</label>
+            <div className="facilities-checkbox-grid">
+              {editFacilityChoices.map((fac) => {
+                const active = editForm.facilities.includes(fac)
+                return (
+                  <button
+                    key={fac}
+                    type="button"
+                    className={`facility-check-chip ${active ? 'checked' : ''}`}
+                    onClick={() => toggleFacility(fac)}
+                  >
+                    <span className="checkbox-square">{active ? '✓' : ''}</span>
+                    <span className="chip-label-text">{fac}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          <div className="figma-input-group">
+            <label>Deskripsi Kos</label>
+            <textarea
+              rows={3}
+              value={editForm.description}
+              onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
+            />
+          </div>
+
+          <div className="form-two-cols">
+            <div className="figma-input-group">
+              <label>Nama Pemilik</label>
+              <input
+                type="text"
+                value={editForm.owner_name}
+                onChange={(e) => setEditForm({ ...editForm, owner_name: e.target.value })}
+              />
+            </div>
+            <div className="figma-input-group">
+              <label>No. WhatsApp</label>
+              <input
+                type="text"
+                value={editForm.owner_phone}
+                onChange={(e) => setEditForm({ ...editForm, owner_phone: e.target.value })}
+              />
+            </div>
+          </div>
+
+          <div className="edit-kos-modal-footer">
+            <button type="button" className="btn-cancel-post" onClick={onClose}>
+              Batal
+            </button>
+            <button type="submit" className="figma-btn-primary" disabled={saving} style={{ flex: 2 }}>
+              {saving ? 'Menyimpan…' : 'Simpan Perubahan'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}
+
+// ---------------- Admin: Dashboard Pemilik Kos ----------------
+export function AdminDashboard({ go, tab, showToast, currentUser }) {
+  const activeUser = currentUser || getUser()
+  const firstName = (activeUser?.name || 'Pemilik').split(' ')[0]
+  const [myKos, setMyKos] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [err, setErr] = useState('')
+  const [editingKos, setEditingKos] = useState(null)
+
+  useEffect(() => {
+    let live = true
+    setLoading(true)
+    api.get('/my-kos')
+      .then((list) => { if (live) setMyKos(list || []) })
+      .catch((e) => { if (live) setErr(e.message || 'Gagal memuat data dashboard') })
+      .finally(() => { if (live) setLoading(false) })
+    return () => { live = false }
+  }, [])
+
+  const totalKos = myKos.length
+  const totalEmptyRooms = myKos.reduce((sum, k) => sum + (Number(k.available_rooms) || 0), 0)
+  const fullKosCount = myKos.filter((k) => !k.available_rooms || k.available_rooms <= 0).length
+
+  return (
+    <div className="admin-dashboard-wrapper">
+      <div className="explore-heading-section">
+        <div className="explore-heading-top-row">
+          <div className="heading-text-group">
+            <h1 className="explore-main-heading">Halo, {firstName} 👋</h1>
+            <p className="explore-subtitle">Dashboard Pengelola & Pemilik Kos Kostara</p>
+          </div>
+          <span className="profile-role-badge admin" style={{ marginTop: 0 }}>
+            👑 Pemilik Kos
+          </span>
+        </div>
+      </div>
+
+      {/* Statistik Utama Pemilik Kos */}
+      <div className="admin-stats-grid">
+        <div className="admin-stat-card">
+          <span className="admin-stat-num">{loading ? '…' : totalKos}</span>
+          <span className="admin-stat-label">Total Kos</span>
+        </div>
+        <div className="admin-stat-card">
+          <span className="admin-stat-num avail">{loading ? '…' : totalEmptyRooms}</span>
+          <span className="admin-stat-label">Kamar Kosong</span>
+        </div>
+        <div className="admin-stat-card">
+          <span className="admin-stat-num full">{loading ? '…' : fullKosCount}</span>
+          <span className="admin-stat-label">Kos Penuh</span>
+        </div>
+      </div>
+
+      {/* Aksi Cepat */}
+      <div className="admin-quick-actions">
+        <button type="button" className="admin-action-card" onClick={() => tab('postKos')}>
+          <span style={{ fontSize: 18 }}>➕</span>
+          <span className="admin-action-title">Pasang Kos Baru</span>
+          <span className="admin-action-sub">Tambah iklan kos, kamar, & fasilitas baru</span>
+        </button>
+        <button type="button" className="admin-action-card secondary" onClick={() => tab('manageKos')}>
+          <span style={{ fontSize: 18 }}>🏢</span>
+          <span className="admin-action-title">Kelola Kos ({totalKos})</span>
+          <span className="admin-action-sub">Update kamar kosong, fasilitas, atau hapus</span>
+        </button>
+      </div>
+
+      {/* Shortcut Preview Tampilan Pencari Kos */}
+      <button type="button" className="admin-public-preview-btn" onClick={() => go('explore')}>
+        <span>🔍 Lihat Tampilan Publik (Halaman Pencari Kos)</span>
+        <span>→</span>
+      </button>
+
+      {/* Ringkasan Riwayat Unggahan Terbaru */}
+      <section className="my-kos-section" style={{ marginTop: 4 }}>
+        <div className="my-kos-header-row">
+          <div className="my-kos-title-group">
+            <h3 className="block-title" style={{ margin: 0 }}>Unggahan Kos Terbaru</h3>
+          </div>
+          <span className="section-link-more" onClick={() => tab('manageKos')}>
+            Kelola Semua →
+          </span>
+        </div>
+
+        {loading ? (
+          <p className="empty-text">Memuat data kos…</p>
+        ) : err ? (
+          <div className="figma-error-banner"><p>⚠ {err}</p></div>
+        ) : !myKos.length ? (
+          <p className="empty-text">Belum ada kos terdaftar. Tekan <b>Pasang Kos Baru</b> di atas untuk mulai mengiklankan kos.</p>
+        ) : (
+          <div className="my-kos-list">
+            {myKos.slice(0, 3).map((k, idx) => (
+              <div key={k.id} className="my-kos-card">
+                <div className="my-kos-card-top">
+                  <img src={getRoomImage(k.image_url, idx)} alt={k.name} className="my-kos-thumb" />
+                  <div className="my-kos-info">
+                    <div className="my-kos-name-row">
+                      <h4 className="my-kos-name">{k.name}</h4>
+                      <span className="my-kos-type-tag">{k.kos_type}</span>
+                    </div>
+                    <span className="my-kos-meta">📍 {k.area || k.address}</span>
+                    <div className="my-kos-stats-row">
+                      <span className="my-kos-price">{rupiah(k.min_price)}/bln</span>
+                      <span className={`my-kos-rooms-badge ${k.available_rooms > 0 ? 'avail' : 'full'}`}>
+                        {k.available_rooms > 0 ? `${k.available_rooms} Kamar Kosong` : 'Penuh'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div className="my-kos-actions-row">
+                  <button type="button" className="btn-crud-edit" onClick={() => setEditingKos(k)}>
+                    ✏️ Edit Cepat
+                  </button>
+                  <button type="button" className="btn-crud-view" onClick={() => go('detail', k.id)}>
+                    Lihat
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {editingKos && (
+        <KosEditModal
+          kos={editingKos}
+          onClose={() => setEditingKos(null)}
+          onSaved={(updated) => setMyKos((prev) => prev.map((x) => (x.id === updated.id ? updated : x)))}
+          showToast={showToast}
+        />
+      )}
+    </div>
+  )
+}
+
+// ---------------- Admin: Kelola Kos (CRUD Lengkap) ----------------
+export function ManageKos({ go, tab, cmp = [], toggleCmp, showToast }) {
+  const [myKos, setMyKos] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [err, setErr] = useState('')
+  const [kw, setKw] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [editingKos, setEditingKos] = useState(null)
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null)
+  const [deletingId, setDeletingId] = useState(null)
+  const [updatingRoomId, setUpdatingRoomId] = useState(null)
+
+  const loadMyKos = () => {
+    setLoading(true)
+    setErr('')
+    api.get('/my-kos')
+      .then((list) => setMyKos(list || []))
+      .catch((e) => setErr(e.message || 'Gagal memuat riwayat unggahan kos'))
+      .finally(() => setLoading(false))
+  }
+
+  useEffect(() => {
+    loadMyKos()
+  }, [])
+
+  const handleQuickRoomChange = async (k, delta) => {
+    const current = Number(k.available_rooms) || 0
+    const nextCount = Math.max(0, Math.min(50, current + delta))
+    if (nextCount === current) return
+    setUpdatingRoomId(k.id)
+    try {
+      const updated = await api.put('/kos/' + k.id, { available_count: nextCount })
+      setMyKos((prev) => prev.map((item) => (item.id === k.id ? updated : item)))
+      if (showToast) {
+        showToast(nextCount > 0 ? `✓ Kamar kosong diubah jadi ${nextCount}` : '✓ Status kos diubah jadi Penuh')
+      }
+    } catch (e) {
+      alert('Gagal memperbarui kamar kosong: ' + (e.message || 'Terjadi kesalahan'))
+    } finally {
+      setUpdatingRoomId(null)
+    }
+  }
+
+  const handleDeleteKos = async (kosId) => {
+    setDeletingId(kosId)
+    try {
+      await api.delete('/kos/' + kosId)
+      setMyKos((prev) => prev.filter((item) => item.id !== kosId))
+      setConfirmDeleteId(null)
+      if (cmp.includes(kosId) && toggleCmp) toggleCmp(kosId)
+      if (showToast) showToast('✓ Kos berhasil dihapus')
+    } catch (e) {
+      alert('Gagal menghapus kos: ' + (e.message || 'Terjadi kesalahan'))
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
+  const filtered = myKos.filter((k) => {
+    const matchText = !kw.trim() || [k.name, k.area, k.address].join(' ').toLowerCase().includes(kw.toLowerCase())
+    const avail = Number(k.available_rooms) || 0
+    const matchStatus =
+      statusFilter === 'all' ? true : statusFilter === 'avail' ? avail > 0 : avail <= 0
+    return matchText && matchStatus
+  })
+
+  return (
+    <div className="admin-manage-wrapper">
+      <section className="explore-heading-section">
+        <div className="explore-heading-top-row">
+          <div className="heading-text-group">
+            <h1 className="explore-main-heading">Kelola Kos Saya</h1>
+            <p className="explore-subtitle">Riwayat unggahan kos, ubah kamar kosong & fasilitas</p>
+          </div>
+          <button type="button" className="btn-my-kos-add" onClick={() => tab('postKos')}>
+            <IconPlus size={12} color="#FFFFFF" />
+            <span>Tambah</span>
+          </button>
+        </div>
+
+        <div className="interactive-search-bar" style={{ marginTop: 12 }}>
+          <IconSearch size={16} color="#003521" />
+          <input
+            type="text"
+            placeholder="Cari kos unggahanmu..."
+            value={kw}
+            onChange={(e) => setKw(e.target.value)}
+          />
+          {kw && (
+            <button type="button" className="clear-search-btn" onClick={() => setKw('')}>
+              <IconClose size={12} color="#404943" />
+            </button>
+          )}
+        </div>
+      </section>
+
+      <div className="admin-filter-pills">
+        <button
+          type="button"
+          className={`admin-filter-pill ${statusFilter === 'all' ? 'active' : ''}`}
+          onClick={() => setStatusFilter('all')}
+        >
+          Semua ({myKos.length})
+        </button>
+        <button
+          type="button"
+          className={`admin-filter-pill ${statusFilter === 'avail' ? 'active' : ''}`}
+          onClick={() => setStatusFilter('avail')}
+        >
+          Ada Kamar Kosong ({myKos.filter((k) => k.available_rooms > 0).length})
+        </button>
+        <button
+          type="button"
+          className={`admin-filter-pill ${statusFilter === 'full' ? 'active' : ''}`}
+          onClick={() => setStatusFilter('full')}
+        >
+          Penuh ({myKos.filter((k) => !k.available_rooms).length})
+        </button>
+      </div>
+
+      <section style={{ padding: '0 16px' }}>
+        {loading ? (
+          <div className="figma-loading">
+            <div className="figma-spinner"></div>
+            <p>Memuat daftar kos…</p>
+          </div>
+        ) : err ? (
+          <div className="figma-error-banner"><p>⚠ {err}</p></div>
+        ) : !filtered.length ? (
+          <div className="compare-empty-box" style={{ marginTop: 8 }}>
+            <div className="empty-circle-icon">🏠</div>
+            <h3>{myKos.length ? 'Kos tidak ditemukan' : 'Belum ada unggahan kos'}</h3>
+            <p>{myKos.length ? 'Coba kata kunci atau filter lain.' : 'Tambahkan iklan kos pertamamu untuk mulai mengelola kamar dan fasilitas.'}</p>
+            {!myKos.length && (
+              <button type="button" className="figma-btn-primary" onClick={() => tab('postKos')} style={{ marginTop: 12 }}>
+                + Pasang Kos Baru
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="my-kos-list">
+            {filtered.map((k, idx) => {
+              const availCount = Number(k.available_rooms) || 0
+              const isBusy = updatingRoomId === k.id
+              return (
+                <div key={k.id} className="my-kos-card">
+                  <div className="my-kos-card-top">
+                    <img src={getRoomImage(k.image_url, idx)} alt={k.name} className="my-kos-thumb" />
+                    <div className="my-kos-info">
+                      <div className="my-kos-name-row">
+                        <h4 className="my-kos-name">{k.name}</h4>
+                        <span className="my-kos-type-tag">{k.kos_type}</span>
+                      </div>
+                      <span className="my-kos-meta">📍 {k.area || k.address}</span>
+                      <div className="my-kos-stats-row">
+                        <span className="my-kos-price">{rupiah(k.min_price)}/bln</span>
+                        <span className={`my-kos-rooms-badge ${availCount > 0 ? 'avail' : 'full'}`}>
+                          {availCount > 0 ? `${availCount} Kamar Kosong` : 'Penuh'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Quick Inline Control Kamar Kosong */}
+                  <div className="inline-room-quick-bar">
+                    <span className="inline-room-label">Kamar Kosong:</span>
+                    <div className="inline-stepper-group">
+                      <button
+                        type="button"
+                        className="inline-step-btn"
+                        disabled={isBusy || availCount <= 0}
+                        onClick={() => handleQuickRoomChange(k, -1)}
+                      >
+                        −
+                      </button>
+                      <span className="inline-step-val">{isBusy ? '…' : availCount}</span>
+                      <button
+                        type="button"
+                        className="inline-step-btn"
+                        disabled={isBusy || availCount >= 50}
+                        onClick={() => handleQuickRoomChange(k, 1)}
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  {!!(k.facilities && k.facilities.length) && (
+                    <div className="my-kos-facs-row">
+                      {k.facilities.slice(0, 4).map((f) => (
+                        <span key={f} className="my-kos-fac-chip">{f}</span>
+                      ))}
+                      {k.facilities.length > 4 && (
+                        <span className="my-kos-fac-chip">+{k.facilities.length - 4} lainnya</span>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="my-kos-actions-row">
+                    <button type="button" className="btn-crud-edit" onClick={() => setEditingKos(k)}>
+                      ✏️ Edit Lengkap
+                    </button>
+                    <button type="button" className="btn-crud-view" onClick={() => go('detail', k.id)}>
+                      Lihat
+                    </button>
+                    {confirmDeleteId === k.id ? (
+                      <>
+                        <button
+                          type="button"
+                          className="btn-crud-confirm-del"
+                          disabled={deletingId === k.id}
+                          onClick={() => handleDeleteKos(k.id)}
+                        >
+                          {deletingId === k.id ? 'Menghapus…' : 'Yakin Hapus?'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-crud-view"
+                          onClick={() => setConfirmDeleteId(null)}
+                        >
+                          Batal
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn-crud-delete"
+                        onClick={() => setConfirmDeleteId(k.id)}
+                      >
+                        🗑️ Hapus
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </section>
+
+      {editingKos && (
+        <KosEditModal
+          kos={editingKos}
+          onClose={() => setEditingKos(null)}
+          onSaved={(updated) => setMyKos((prev) => prev.map((x) => (x.id === updated.id ? updated : x)))}
+          showToast={showToast}
+        />
+      )}
     </div>
   )
 }

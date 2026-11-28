@@ -3252,3 +3252,169 @@ body {
   padding-top: 8px;
   border-top: 1px solid var(--figma-surface-mint-3);
 }
+
+/* =================================================== */
+/* Admin Dashboard & Kelola Kos Page                   */
+/* =================================================== */
+.admin-dashboard-wrapper,
+.admin-manage-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 12px 0 28px;
+}
+
+.admin-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  padding: 0 16px;
+}
+.admin-stat-card {
+  background: var(--figma-surface);
+  border-radius: 14px;
+  padding: 12px 10px;
+  box-shadow: var(--figma-shadow-card);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+  border: 1px solid var(--figma-surface-mint-2);
+}
+.admin-stat-num {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--figma-primary);
+  line-height: 24px;
+}
+.admin-stat-num.avail {
+  color: #166534;
+}
+.admin-stat-num.full {
+  color: #991B1B;
+}
+.admin-stat-label {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--figma-text-sub);
+}
+
+.admin-quick-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 0 16px;
+}
+.admin-action-card {
+  background: var(--figma-primary);
+  color: #FFFFFF;
+  border: none;
+  border-radius: 14px;
+  padding: 14px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  cursor: pointer;
+  text-align: left;
+  box-shadow: var(--figma-shadow-card);
+}
+.admin-action-card.secondary {
+  background: var(--figma-surface);
+  color: var(--figma-primary);
+  border: 1px solid var(--figma-surface-mint-3);
+}
+.admin-action-title {
+  font-size: 13px;
+  font-weight: 700;
+}
+.admin-action-sub {
+  font-size: 10px;
+  opacity: 0.85;
+  line-height: 14px;
+}
+
+.admin-public-preview-btn {
+  margin: 0 16px;
+  padding: 11px 14px;
+  background: var(--figma-surface-mint);
+  border: 1px dashed var(--figma-primary);
+  border-radius: 12px;
+  color: var(--figma-primary);
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+}
+
+.admin-filter-pills {
+  display: flex;
+  gap: 8px;
+  padding: 0 16px;
+  overflow-x: auto;
+}
+.admin-filter-pill {
+  padding: 6px 14px;
+  border-radius: 9999px;
+  border: 1px solid var(--figma-surface-mint-3);
+  background: var(--figma-surface);
+  color: var(--figma-text-sub);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.admin-filter-pill.active {
+  background: var(--figma-primary);
+  color: #FFFFFF;
+  border-color: var(--figma-primary);
+}
+
+.inline-room-quick-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #FFFFFF;
+  border: 1px solid var(--figma-surface-mint-3);
+  border-radius: 10px;
+  padding: 6px 10px;
+  gap: 8px;
+}
+.inline-room-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--figma-text-main);
+}
+.inline-stepper-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.inline-step-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid var(--figma-surface-mint-3);
+  background: var(--figma-surface-mint);
+  color: var(--figma-primary);
+  font-size: 15px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.inline-step-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.inline-step-val {
+  font-size: 12px;
+  font-weight: 700;
+  min-width: 22px;
+  text-align: center;
+  color: var(--figma-primary);
+}
