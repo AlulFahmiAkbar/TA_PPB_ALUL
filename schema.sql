@@ -4,9 +4,12 @@ create table if not exists users (id uuid primary key default gen_random_uuid(),
 
 -- Pastikan kolom avatar tersedia jika tabel users dibuat sebelumnya
 ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar text;
-create table kos (id uuid primary key default gen_random_uuid(), name varchar not null, description text, address text,
+create table kos (id uuid primary key default gen_random_uuid(), user_id uuid references users(id) on delete set null, name varchar not null, description text, address text,
   area varchar, latitude decimal, longitude decimal, kos_type varchar check (kos_type in ('Putra','Putri','Campur')),
   owner_name varchar, owner_phone varchar, image_url text, created_at timestamptz default now());
+
+-- Pastikan kolom user_id tersedia untuk melacak riwayat unggahan pemilik kos
+ALTER TABLE kos ADD COLUMN IF NOT EXISTS user_id uuid references users(id) on delete set null;
 create table rooms (id uuid primary key default gen_random_uuid(), kos_id uuid references kos(id) on delete cascade,
   room_name varchar, price decimal not null, size varchar, description text, availability boolean default true);
 create table facilities (id uuid primary key default gen_random_uuid(), name varchar unique not null, icon varchar);

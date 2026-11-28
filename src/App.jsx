@@ -112,7 +112,18 @@ export default function App() {
     localStorage.setItem('kostara_cmp', JSON.stringify(n))
   }
 
-  if (!authed) return <Login onAuth={() => setAuthed(true)} />
+  if (!authed) {
+    return (
+      <Login
+        onAuth={() => {
+          const freshUser = getUser()
+          setCurrentUser(freshUser)
+          setUserAvatar(localStorage.getItem('kostara_user_avatar') || freshUser?.avatar || '')
+          setAuthed(true)
+        }}
+      />
+    )
+  }
 
   const Page = PAGES[view.name]
   const active = stack.length === 1 ? view.name : ['detail', 'room'].includes(view.name) ? 'explore' : view.name

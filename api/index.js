@@ -71,9 +71,11 @@ r.post('/auth/login', h(async (req, res) => {
 r.get('/auth/me', auth, h(async (req, res) => {
   try {
     const [u] = await q(db.from('users').select('id,name,email,phone,role,avatar,created_at').eq('id', req.user.id))
+    if (!u) return fail(res, 404, 'Akun pengguna tidak ditemukan')
     ok(res, u)
   } catch {
     const [u] = await q(db.from('users').select('id,name,email,phone,role,created_at').eq('id', req.user.id))
+    if (!u) return fail(res, 404, 'Akun pengguna tidak ditemukan')
     ok(res, u)
   }
 }))
@@ -126,6 +128,34 @@ r.post('/recommendations', h(async (req, res) => ok(res, await recommend(req.bod
 r.get('/kos/recommendations', h(async (req, res) =>
   ok(res, await recommend({ budget: Number(req.query.budget) || 0, area: req.query.area, kos_type: req.query.type }))))
 
+// Helper sinkronisasi fasilitas kos
+const syncKosFacilities = async (kosId, facilities) => {
+  if (!Array.isArray(facilities)) return
+  await q(db.from('kos_facilities').delete().eq('kos_id', kosId))
+  if (!facilities.length) return
+  const allFacs = await q(db.from('facilities').select('id, name'))
+  for (const rawName of facilities) {
+    const facName = String(rawName || '').trim()
+    if (!facName) continue
+    let fac = allFacs.find((f) => f.name.toLowerCase() === facName.toLowerCase())
+    if (!fac) {
+      const [created] = await q(db.from('facilities').insert({ name: facName }).select())
+      fac = created
+      if (fac) allFacs.push(fac)
+    }
+    if (fac) {
+      await q(db.from('kos_facilities').insert({ kos_id: kosId, facility_id: fac.id }))
+    }
+  }
+}
+
+// Riwayat unggahan kos milik admin yang sedang login
+r.get('/my-kos', auth, admin, h(async (req, res) => {
+  const rows = await q(db.from('kos').select(KOS).order('created_at', { ascending: false }))
+  const mine = rows.filter((k) => !k.user_id || k.user_id === req.user.id)
+  ok(res, mine.map(shape))
+}))
+
 r.get('/kos/:id', h(async (req, res) => {
   const [k] = await q(db.from('kos').select(KOS).eq('id', req.params.id))
   k ? ok(res, shape(k)) : fail(res, 404, 'Kos tidak ditemukan')
@@ -134,15 +164,14 @@ r.post('/kos', auth, h(async (req, res) => {
   if (req.user.role !== 'admin') {
     return fail(res, 403, 'Hanya akun Pemilik Kos (Admin) yang dapat memasang iklan kos')
   }
-  const { name, description, address, area, kos_type, owner_name, owner_phone, image_url, price, room_name, size, facilities = [] } = req.body
+  const { name, description, address, area, kos_type, owner_name, owner_phone, image_url, price, room_name, size, available_count, facilities = [] } = req.body
   if (!name || !area || !kos_type) return fail(res, 400, 'Nama kos, area, dan tipe kos wajib diisi')
 
   const kosDescription = (description && description.trim()) 
     ? description.trim() 
     : `Kos ${kos_type} nyaman dan strategis di area ${area}.`
 
-  // Create kos
-  const [newKos] = await q(db.from('kos').insert({
+  const baseKosData = {
     name: name.trim(),
     description: kosDescription,
     address: address || area,
@@ -151,47 +180,146 @@ r.post('/kos', auth, h(async (req, res) => {
     owner_name: owner_name || req.user.name || 'Pemilik Kos',
     owner_phone: owner_phone || '',
     image_url: image_url || 'https://picsum.photos/seed/' + encodeURIComponent(name) + '/600/400'
-  }).select())
+  }
 
-  // Create room if price provided
-  if (price) {
+  // Create kos (simpan user_id jika kolom tersedia di database)
+  let newKos
+  try {
+    ;[newKos] = await q(db.from('kos').insert({ ...baseKosData, user_id: req.user.id }).select())
+  } catch {
+    ;[newKos] = await q(db.from('kos').insert(baseKosData).select())
+  }
+
+  // Create rooms sesuai jumlah kamar kosong
+  if (price !== undefined && price !== '') {
     try {
-      await q(db.from('rooms').insert({
-        kos_id: newKos.id,
-        room_name: room_name || 'Standard Room',
-        price: Number(price),
-        size: size || '3x3 m',
-        description: `Tipe ${room_name || 'Standard'} - Kamar bersih, nyaman, dan siap huni.`,
-        availability: true
-      }))
+      const parsedCount = available_count !== undefined ? parseInt(available_count, 10) : 1
+      const count = Math.max(0, Math.min(50, Number.isNaN(parsedCount) ? 1 : parsedCount))
+      const baseRoomName = room_name || 'Kamar Standard AC'
+      const baseSize = size || '3x4 m'
+      const roomRows = count === 0
+        ? [{
+            kos_id: newKos.id,
+            room_name: baseRoomName,
+            price: Number(price),
+            size: baseSize,
+            description: `Tipe ${baseRoomName} - Kamar bersih, nyaman, dan siap huni.`,
+            availability: false
+          }]
+        : Array.from({ length: count }, (_, idx) => ({
+            kos_id: newKos.id,
+            room_name: count === 1 ? baseRoomName : `${baseRoomName} #${idx + 1}`,
+            price: Number(price),
+            size: baseSize,
+            description: `Tipe ${baseRoomName} - Kamar bersih, nyaman, dan siap huni.`,
+            availability: true
+          }))
+      await q(db.from('rooms').insert(roomRows))
     } catch (err) {
       console.warn('Room creation error:', err.message)
     }
   }
 
   // Link facilities
-  if (facilities && facilities.length) {
-    try {
-      const allFacs = await q(db.from('facilities').select('id, name'))
-      for (const facName of facilities) {
-        let fac = allFacs.find((f) => f.name.toLowerCase() === facName.toLowerCase())
-        if (!fac) {
-          const [created] = await q(db.from('facilities').insert({ name: facName }).select())
-          fac = created
-        }
-        if (fac) {
-          await q(db.from('kos_facilities').insert({ kos_id: newKos.id, facility_id: fac.id }))
-        }
+  try {
+    await syncKosFacilities(newKos.id, facilities)
+  } catch (err) {
+    console.warn('Facility linking error:', err.message)
+  }
+
+  const [createdFull] = await q(db.from('kos').select(KOS).eq('id', newKos.id))
+  ok(res, createdFull ? shape(createdFull) : newKos, 201)
+}))
+r.put('/kos/:id', auth, admin, h(async (req, res) => {
+  const [existing] = await q(db.from('kos').select(KOS).eq('id', req.params.id))
+  if (!existing) return fail(res, 404, 'Kos tidak ditemukan')
+  if (existing.user_id && existing.user_id !== req.user.id) {
+    return fail(res, 403, 'Anda tidak memiliki akses mengubah kos ini')
+  }
+
+  const { name, description, address, area, kos_type, owner_name, owner_phone, image_url, price, room_name, size, available_count, facilities } = req.body
+
+  const kosUpdates = {}
+  if (name !== undefined) kosUpdates.name = String(name).trim()
+  if (description !== undefined) kosUpdates.description = String(description).trim() || `Kos ${kos_type || existing.kos_type} nyaman dan strategis.`
+  if (address !== undefined) kosUpdates.address = String(address).trim()
+  if (area !== undefined) kosUpdates.area = area
+  if (kos_type !== undefined) kosUpdates.kos_type = kos_type
+  if (owner_name !== undefined) kosUpdates.owner_name = String(owner_name).trim()
+  if (owner_phone !== undefined) kosUpdates.owner_phone = String(owner_phone).trim()
+  if (image_url !== undefined) kosUpdates.image_url = image_url
+
+  if (Object.keys(kosUpdates).length) {
+    await q(db.from('kos').update(kosUpdates).eq('id', req.params.id))
+  }
+
+  // Update kamar & jumlah kamar kosong
+  if (price !== undefined || room_name !== undefined || size !== undefined || available_count !== undefined) {
+    const existingRooms = existing.rooms || []
+    const existingPrices = existingRooms.map((x) => Number(x.price)).filter((p) => p > 0)
+    const oldMinPrice = existingPrices.length ? Math.min(...existingPrices) : 0
+    const priceChanged = price !== undefined && Number(price) > 0 && Number(price) !== oldMinPrice
+    const targetPrice = (price !== undefined && Number(price) > 0) ? Number(price) : (oldMinPrice || 850000)
+    const firstRoom = existingRooms[0]
+    const targetRoomName = room_name?.trim() || firstRoom?.room_name || 'Kamar Standard AC'
+    const targetSize = size?.trim() || firstRoom?.size || '3x4 m'
+    const parsedCount = available_count !== undefined ? parseInt(available_count, 10) : existingRooms.filter((r) => r.availability).length
+    const targetCount = Math.max(0, Math.min(50, Number.isNaN(parsedCount) ? 0 : parsedCount))
+
+    if (!existingRooms.length) {
+      const insertCount = Math.max(1, targetCount)
+      const newRows = Array.from({ length: insertCount }, (_, idx) => ({
+        kos_id: req.params.id,
+        room_name: insertCount === 1 ? targetRoomName : `${targetRoomName} #${idx + 1}`,
+        price: targetPrice,
+        size: targetSize,
+        description: `Tipe ${targetRoomName} - Kamar bersih, nyaman, dan siap huni.`,
+        availability: targetCount > 0
+      }))
+      await q(db.from('rooms').insert(newRows))
+    } else {
+      for (let i = 0; i < existingRooms.length; i++) {
+        const rm = existingRooms[i]
+        const shouldBeAvail = i < targetCount
+        const roomPatch = { availability: shouldBeAvail }
+        if (priceChanged) roomPatch.price = targetPrice
+        if (size !== undefined && size.trim() && size.trim() !== firstRoom?.size) roomPatch.size = targetSize
+        if (existingRooms.length === 1 && room_name !== undefined && room_name.trim()) roomPatch.room_name = targetRoomName
+        await q(db.from('rooms').update(roomPatch).eq('id', rm.id))
       }
-    } catch (err) {
-      console.warn('Facility linking error:', err.message)
+      if (targetCount > existingRooms.length) {
+        const extra = targetCount - existingRooms.length
+        const baseNameClean = targetRoomName.replace(/\s*#\d+$/, '')
+        const extraRows = Array.from({ length: extra }, (_, idx) => ({
+          kos_id: req.params.id,
+          room_name: `${baseNameClean} #${existingRooms.length + idx + 1}`,
+          price: targetPrice,
+          size: targetSize,
+          description: `Tipe ${baseNameClean} - Kamar bersih, nyaman, dan siap huni.`,
+          availability: true
+        }))
+        await q(db.from('rooms').insert(extraRows))
+      }
     }
   }
 
-  ok(res, newKos, 201)
+  // Update fasilitas jika dikirim
+  if (Array.isArray(facilities)) {
+    await syncKosFacilities(req.params.id, facilities)
+  }
+
+  const [updated] = await q(db.from('kos').select(KOS).eq('id', req.params.id))
+  ok(res, shape(updated))
 }))
-r.put('/kos/:id', auth, h(async (req, res) => ok(res, (await q(db.from('kos').update(req.body).eq('id', req.params.id).select()))[0])))
-r.delete('/kos/:id', auth, h(async (req, res) => { await q(db.from('kos').delete().eq('id', req.params.id)); ok(res, null) }))
+r.delete('/kos/:id', auth, admin, h(async (req, res) => {
+  const [existing] = await q(db.from('kos').select('id,user_id').eq('id', req.params.id))
+  if (!existing) return fail(res, 404, 'Kos tidak ditemukan')
+  if (existing.user_id && existing.user_id !== req.user.id) {
+    return fail(res, 403, 'Anda tidak memiliki akses menghapus kos ini')
+  }
+  await q(db.from('kos').delete().eq('id', req.params.id))
+  ok(res, null)
+}))
 
 // ---------- ROOMS ----------
 r.get('/kos/:id/rooms', h(async (req, res) => ok(res, await q(db.from('rooms').select('*').eq('kos_id', req.params.id)))))
