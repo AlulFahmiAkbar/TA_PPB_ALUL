@@ -1987,6 +1987,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
 }
 .figma-input-group label {
   font-size: 11px;
@@ -1994,6 +1995,9 @@ body {
   color: var(--figma-text-main);
 }
 .figma-input-group input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   padding: 10px 12px;
   background: #FFFFFF;
   border: 1px solid var(--figma-surface-mint-3);
@@ -2836,11 +2840,14 @@ body {
 
 /* Two column layout inside post form */
 .form-two-cols {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
+  width: 100%;
 }
 .form-two-cols .figma-input-group {
-  flex: 1;
+  min-width: 0;
+  width: 100%;
 }
 
 .price-preview-hint {
