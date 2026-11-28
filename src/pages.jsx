@@ -141,7 +141,7 @@ const getRoomImage = (src, index = 0) => {
 // ---------------- Login / Register ----------------
 export function Login({ onAuth }) {
   const [mode, setMode] = useState('login')
-  const [f, setF] = useState({ name: '', email: '', password: '' })
+  const [f, setF] = useState({ name: '', email: '', password: '', role: 'user' })
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -200,15 +200,45 @@ export function Login({ onAuth }) {
 
         <form onSubmit={submit} className="figma-form">
           {mode === 'register' && (
-            <div className="figma-input-group">
-              <label>Nama Lengkap</label>
-              <input
-                placeholder="Alul Fahmi Akbar"
-                value={f.name}
-                onChange={set('name')}
-                required
-              />
-            </div>
+            <>
+              <div className="figma-input-group">
+                <label>Nama Lengkap</label>
+                <input
+                  placeholder="Alul Fahmi Akbar"
+                  value={f.name}
+                  onChange={set('name')}
+                  required
+                />
+              </div>
+
+              <div className="figma-input-group">
+                <label>Daftar Sebagai *</label>
+                <div className="role-selector-grid">
+                  <button
+                    type="button"
+                    className={`role-select-card ${f.role === 'user' ? 'selected' : ''}`}
+                    onClick={() => setF({ ...f, role: 'user' })}
+                  >
+                    <span className="role-icon">🎓</span>
+                    <div className="role-text-col">
+                      <b className="role-title">Pencari Kos</b>
+                      <span className="role-desc">Cari & pilih kos</span>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    className={`role-select-card ${f.role === 'admin' ? 'selected' : ''}`}
+                    onClick={() => setF({ ...f, role: 'admin' })}
+                  >
+                    <span className="role-icon">🏠</span>
+                    <div className="role-text-col">
+                      <b className="role-title">Pemilik Kos</b>
+                      <span className="role-desc">Pasang iklan kos</span>
+                    </div>
+                  </button>
+                </div>
+              </div>
+            </>
           )}
 
           <div className="figma-input-group">
@@ -395,7 +425,17 @@ export function Home({ go, tab, cmp = [], toggleCmp, showToast, userAvatar, curr
             <h4 className="post-kos-home-title">Punya Kos untuk Disewakan?</h4>
             <p className="post-kos-home-desc">Iklankan kosmu dengan cepat & gratis. Dilihat ribuan mahasiswa tiap hari!</p>
           </div>
-          <button className="btn-post-kos-cta" onClick={() => go('postKos')}>
+          <button
+            className="btn-post-kos-cta"
+            onClick={() => {
+              if (activeUser?.role !== 'admin') {
+                if (showToast) showToast('Akun ini adalah Pencari Kos. Pasang Kos khusus untuk akun Pemilik Kos')
+                else alert('Akun ini adalah Pencari Kos. Pasang Kos khusus untuk akun Pemilik Kos.')
+                return
+              }
+              go('postKos')
+            }}
+          >
             <IconPlus size={14} color="#FFFFFF" />
             <span>Pasang Kos</span>
           </button>
@@ -654,10 +694,12 @@ export function Explore({ go, extra, cmp = [], toggleCmp, showToast }) {
             <h1 className="explore-main-heading">Jelajahi Kos</h1>
             <p className="explore-subtitle">Temukan kos impian terverifikasi di sekitarmu</p>
           </div>
-          <button className="btn-post-kos-small" onClick={() => go('postKos')} title="Pasang Iklan Kos">
-            <IconPlus size={14} color="#174D35" />
-            <span>Post Kos</span>
-          </button>
+          {getUser()?.role === 'admin' && (
+            <button className="btn-post-kos-small" onClick={() => go('postKos')} title="Pasang Iklan Kos">
+              <IconPlus size={14} color="#174D35" />
+              <span>Post Kos</span>
+            </button>
+          )}
         </div>
 
         <div className="interactive-search-bar">
@@ -934,19 +976,6 @@ export function Compare({ cmp, toggleCmp, go }) {
         <p className="compare-subtext">Bandingkan fasilitas, harga, dan lokasi hingga 3 tempat kos sekaligus untuk keputusan terbaikmu.</p>
       </section>
 
-      {/* Smart Recommendation Banner */}
-      <section className="smart-rec-banner">
-        <div className="smart-rec-icon-circle">
-          <IconSparkles size={14} color="#003521" />
-        </div>
-        <div className="smart-rec-content-col">
-          <span className="smart-rec-badge">Rekomendasi Kostara</span>
-          <p className="smart-rec-text">
-            Kos <b>{cmp[0] ? 'pilihan teratas' : ''}</b> lebih hemat Rp150.000/bulan dan 800 meter lebih dekat ke area kampus.
-          </p>
-        </div>
-      </section>
-
       {/* Comparison Matrix Component */}
       <section className="comparison-matrix-section">
         <State s={s}>
@@ -999,16 +1028,15 @@ export function Compare({ cmp, toggleCmp, go }) {
                 </div>
               </div>
 
-              {/* Data Section: Lokasi / Area */}
+              {/* Data Section: Lokasi */}
               <div className="matrix-data-section">
                 <div className="data-row-label">
-                  <span className="data-label-text">Lokasi & Jarak</span>
+                  <span className="data-label-text">Lokasi</span>
                 </div>
                 <div className="data-row-values">
                   {list.map((k) => (
                     <div key={k.id} className="data-val-cell">
-                      <b className="data-main-text">{k.area}</b>
-                      <span className="data-sub-text">~5 mnt ke kampus</span>
+                      <b className="data-main-text">{k.area || k.address}</b>
                     </div>
                   ))}
                 </div>
@@ -1039,7 +1067,6 @@ export function Compare({ cmp, toggleCmp, go }) {
                       <b className={k.available_rooms ? 'text-green' : 'text-red'}>
                         {k.available_rooms ? `${k.available_rooms} Kamar` : 'Penuh'}
                       </b>
-                      <span className="data-sub-text">Lantai 1 & 2</span>
                     </div>
                   ))}
                 </div>
@@ -1055,8 +1082,9 @@ export function Compare({ cmp, toggleCmp, go }) {
                     const hasKM = (k.facilities || []).includes('Kamar Mandi Dalam')
                     return (
                       <div key={k.id} className="data-val-cell">
-                        <b className="data-main-text">{hasKM ? 'K. Mandi Dalam' : 'K. Mandi Luar'}</b>
-                        <span className="data-sub-text">{hasKM ? 'Shower, Kloset Duduk' : 'Bersama, Bersih'}</span>
+                        <span className={`feature-status-check ${hasKM ? 'yes' : 'no'}`}>
+                          {hasKM ? '✓ K. Mandi Dalam' : '— K. Mandi Luar'}
+                        </span>
                       </div>
                     )
                   })}
@@ -1074,7 +1102,7 @@ export function Compare({ cmp, toggleCmp, go }) {
                     return (
                       <div key={k.id} className="data-val-cell">
                         <span className={`feature-status-check ${hasAC ? 'yes' : 'no'}`}>
-                          {hasAC ? '✓ Ada AC' : '— Kipas Angin'}
+                          {hasAC ? '✓ Ada AC' : '— Tidak Ada'}
                         </span>
                       </div>
                     )
@@ -1092,8 +1120,36 @@ export function Compare({ cmp, toggleCmp, go }) {
                     const hasWiFi = (k.facilities || []).includes('WiFi')
                     return (
                       <div key={k.id} className="data-val-cell">
-                        <b className="data-main-text">{hasWiFi ? 'WiFi Fiber Cepat' : '— Tidak Ada'}</b>
-                        <span className="data-sub-text">{hasWiFi ? 'Up to 50 Mbps' : '-'}</span>
+                        <span className={`feature-status-check ${hasWiFi ? 'yes' : 'no'}`}>
+                          {hasWiFi ? '✓ Ada WiFi' : '— Tidak Ada'}
+                        </span>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {/* Data Section: Fasilitas Lainnya */}
+              <div className="matrix-data-section">
+                <div className="data-row-label">
+                  <span className="data-label-text">Fasilitas Lainnya</span>
+                </div>
+                <div className="data-row-values">
+                  {list.map((k) => {
+                    const otherFacs = (k.facilities || []).filter(
+                      (f) => !['AC', 'WiFi', 'Kamar Mandi Dalam'].includes(f)
+                    )
+                    return (
+                      <div key={k.id} className="data-val-cell">
+                        {otherFacs.length ? (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'center' }}>
+                            {otherFacs.map((f) => (
+                              <span key={f} style={{ fontSize: 11, color: '#2C3530', fontWeight: 500 }}>✓ {f}</span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="data-sub-text">—</span>
+                        )}
                       </div>
                     )
                   })}
@@ -1126,19 +1182,21 @@ export function Compare({ cmp, toggleCmp, go }) {
         </State>
       </section>
 
-      {/* Bottom helper card matching Figma */}
-      <section className="compare-bottom-helper-card">
-        <div className="helper-card-content">
-          <div className="helper-card-icon">💡</div>
-          <div className="helper-card-text">
-            <b>Masih Ragu?</b>
-            <span>Tambah 1 kos dari daftar favoritmu untuk melihat perbandingan.</span>
+      {/* Bottom helper card matching Figma - only show when less than 3 kos */}
+      {cmp.length < 3 && (
+        <section className="compare-bottom-helper-card">
+          <div className="helper-card-content">
+            <div className="helper-card-icon">💡</div>
+            <div className="helper-card-text">
+              <b>Masih Ragu?</b>
+              <span>Tambah 1 kos dari daftar favoritmu untuk melihat perbandingan.</span>
+            </div>
           </div>
-        </div>
-        <button className="helper-card-cta" onClick={() => go('explore')}>
-          Cari Kos
-        </button>
-      </section>
+          <button className="helper-card-cta" onClick={() => go('explore')}>
+            Cari Kos
+          </button>
+        </section>
+      )}
     </div>
   )
 }
@@ -1610,6 +1668,9 @@ export function Profile({ logout, go, userAvatar, setUserAvatar, showToast, curr
 
               <h2 className="profile-display-name">{form.name || u.name}</h2>
               <span className="profile-display-email">{u.email}</span>
+              <span className={`profile-role-badge ${u.role === 'admin' ? 'admin' : 'user'}`}>
+                {u.role === 'admin' ? '👑 Pemilik Kos (Admin)' : '🎓 Pencari Kos'}
+              </span>
 
               <div className="figma-form" style={{ width: '100%', marginTop: 20 }}>
                 <div className="figma-input-group">
@@ -1641,7 +1702,7 @@ export function Profile({ logout, go, userAvatar, setUserAvatar, showToast, curr
       </State>
 
       {/* Quick Action: Post Kos Shortcut */}
-      {go && (
+      {go && ((user?.role === 'admin' || cachedUser?.role === 'admin') ? (
         <div className="post-kos-shortcut-card" onClick={() => go('postKos')}>
           <div className="shortcut-icon-box">
             <IconPlus size={20} color="#174D35" />
@@ -1652,7 +1713,24 @@ export function Profile({ logout, go, userAvatar, setUserAvatar, showToast, curr
           </div>
           <span className="shortcut-arrow">→</span>
         </div>
-      )}
+      ) : (
+        <div
+          className="post-kos-shortcut-card"
+          style={{ cursor: 'pointer' }}
+          onClick={() => {
+            if (showToast) showToast('Akun ini adalah Pencari Kos. Pasang Kos hanya untuk akun Pemilik Kos')
+            else alert('Akun ini adalah Pencari Kos. Pasang Kos hanya untuk akun Pemilik Kos.')
+          }}
+        >
+          <div className="shortcut-icon-box" style={{ background: '#F1F5F2' }}>
+            <span style={{ fontSize: 18 }}>🎓</span>
+          </div>
+          <div className="shortcut-text-col">
+            <h4 className="shortcut-title">Peran Akun: Pencari Kos</h4>
+            <p className="shortcut-desc">Cari dan bandingkan kos favoritmu. Pemasangan kos khusus untuk akun Pemilik Kos.</p>
+          </div>
+        </div>
+      ))}
 
       <div className="detail-content-block about-kostara-card" style={{ marginTop: 20 }}>
         <h3 className="block-title">Tentang Kostara</h3>
@@ -1679,6 +1757,24 @@ export function Profile({ logout, go, userAvatar, setUserAvatar, showToast, curr
 
 // ---------------- Post Kos (Tambah Kos Baru) ----------------
 export function PostKos({ go, back, tab, showToast }) {
+  const activeUser = getUser()
+  if (activeUser && activeUser.role !== 'admin') {
+    return (
+      <div className="figma-post-kos-wrapper" style={{ textAlign: 'center', padding: '60px 20px' }}>
+        <div style={{ fontSize: 50, marginBottom: 16 }}>🔒</div>
+        <h2 style={{ fontSize: 18, fontWeight: 700, color: '#174D35', marginBottom: 8 }}>
+          Khusus Akun Pemilik Kos
+        </h2>
+        <p style={{ fontSize: 13, color: '#717973', maxWidth: 300, margin: '0 auto 24px', lineHeight: '20px' }}>
+          Akun Anda saat ini terdaftar sebagai <b>Pencari Kos</b>. Hanya akun dengan peran <b>Pemilik Kos (Admin)</b> yang dapat memasang dan mengelola iklan kos.
+        </p>
+        <button className="figma-btn-primary" onClick={() => (back ? back() : go('home'))}>
+          Kembali ke Beranda
+        </button>
+      </div>
+    )
+  }
+
   const [form, setForm] = useState({
     name: '',
     kos_type: 'Campur',

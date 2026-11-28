@@ -1400,46 +1400,6 @@ body {
   color: var(--figma-text-sub);
 }
 
-/* Smart Recommendation Banner */
-.smart-rec-banner {
-  margin: 0 16px;
-  padding: 14px;
-  background: #EEF6EE;
-  border: 1px solid rgba(23, 77, 53, 0.12);
-  box-shadow: var(--figma-shadow-card);
-  border-radius: 12px;
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-}
-.smart-rec-icon-circle {
-  width: 32px;
-  height: 32px;
-  background: var(--figma-primary-light);
-  border-radius: 9999px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-.smart-rec-content-col {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.smart-rec-badge {
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 16px;
-  color: var(--figma-primary-dark);
-}
-.smart-rec-text {
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 20px;
-  color: var(--figma-text-main);
-}
-
 /* Comparison Matrix */
 .comparison-matrix-section {
   width: 100%;
@@ -2110,6 +2070,74 @@ body {
 .profile-display-email {
   font-size: 12px;
   color: var(--figma-text-sub);
+}
+.profile-role-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 12px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 700;
+  margin-top: 6px;
+}
+.profile-role-badge.admin {
+  background: #FFF3E0;
+  color: #B26A00;
+  border: 1px solid rgba(255, 152, 0, 0.3);
+}
+.profile-role-badge.user {
+  background: var(--figma-surface-mint-2);
+  color: var(--figma-primary);
+  border: 1px solid rgba(23, 77, 53, 0.2);
+}
+
+/* Role selector in Register */
+.role-selector-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 4px;
+}
+.role-select-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 10px 8px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(23, 77, 53, 0.15);
+  background: var(--figma-surface);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  gap: 4px;
+}
+.role-select-card:hover {
+  border-color: var(--figma-primary);
+  background: var(--figma-surface-mint);
+}
+.role-select-card.selected {
+  border-color: var(--figma-primary);
+  background: #E8F5E9;
+  box-shadow: 0 0 0 1px var(--figma-primary);
+}
+.role-select-card .role-icon {
+  font-size: 22px;
+}
+.role-select-card .role-text-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.role-select-card .role-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--figma-primary);
+}
+.role-select-card .role-desc {
+  font-size: 10px;
+  color: var(--figma-text-sub);
+  line-height: 12px;
 }
 .btn-logout-card {
   margin: 0 16px;

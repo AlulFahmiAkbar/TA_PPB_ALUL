@@ -39,19 +39,28 @@ const KOS = '*, rooms(*), kos_facilities(facilities(id,name))'
 const shape = (k) => {
   const rooms = k.rooms || []
   const prices = rooms.map((x) => Number(x.price))
-  return { ...k, kos_facilities: undefined,
+  return {
+    ...k, kos_facilities: undefined,
     facilities: (k.kos_facilities || []).map((f) => f.facilities.name),
     min_price: prices.length ? Math.min(...prices) : 0,
-    available_rooms: rooms.filter((x) => x.availability).length }
+    available_rooms: rooms.filter((x) => x.availability).length
+  }
 }
 
 // ---------- AUTH ----------
 r.post('/auth/register', h(async (req, res) => {
-  const { name, email, password, phone } = req.body
+  const { name, email, password, phone, role } = req.body
   if (!name || !email || !password || password.length < 6) return fail(res, 400, 'Nama, email, dan password (min. 6 karakter) wajib diisi')
+  const userRole = (role === 'admin' || role === 'owner') ? 'admin' : 'user'
   const exist = await q(db.from('users').select('id').eq('email', email))
   if (exist.length) return fail(res, 409, 'Email sudah terdaftar')
-  const [u] = await q(db.from('users').insert({ name, email, phone, password: await bcrypt.hash(password, 10) }).select())
+  const [u] = await q(db.from('users').insert({ 
+    name, 
+    email, 
+    phone, 
+    password: await bcrypt.hash(password, 10),
+    role: userRole
+  }).select())
   ok(res, { token: sign(u), user: { id: u.id, name, email, phone, role: u.role } }, 201)
 }))
 r.post('/auth/login', h(async (req, res) => {
@@ -87,7 +96,7 @@ const listKos = h(async (req, res) => {
   if (type) list = list.filter((k) => k.kos_type === type)
   if (max) list = list.filter((k) => k.min_price <= Number(max))
   if (facility) list = list.filter((k) => facility.split(',').every((f) => k.facilities.includes(f)))
-  
+
   if (page && limit) {
     const p = Math.max(1, parseInt(page, 10))
     const l = Math.max(1, parseInt(limit, 10))
@@ -122,13 +131,20 @@ r.get('/kos/:id', h(async (req, res) => {
   k ? ok(res, shape(k)) : fail(res, 404, 'Kos tidak ditemukan')
 }))
 r.post('/kos', auth, h(async (req, res) => {
+  if (req.user.role !== 'admin') {
+    return fail(res, 403, 'Hanya akun Pemilik Kos (Admin) yang dapat memasang iklan kos')
+  }
   const { name, description, address, area, kos_type, owner_name, owner_phone, image_url, price, room_name, size, facilities = [] } = req.body
   if (!name || !area || !kos_type) return fail(res, 400, 'Nama kos, area, dan tipe kos wajib diisi')
 
+  const kosDescription = (description && description.trim()) 
+    ? description.trim() 
+    : `Kos ${kos_type} nyaman dan strategis di area ${area}.`
+
   // Create kos
   const [newKos] = await q(db.from('kos').insert({
-    name,
-    description: description || 'Kos nyaman dan strategis untuk mahasiswa.',
+    name: name.trim(),
+    description: kosDescription,
     address: address || area,
     area,
     kos_type,
@@ -145,6 +161,7 @@ r.post('/kos', auth, h(async (req, res) => {
         room_name: room_name || 'Standard Room',
         price: Number(price),
         size: size || '3x3 m',
+        description: `Tipe ${room_name || 'Standard'} - Kamar bersih, nyaman, dan siap huni.`,
         availability: true
       }))
     } catch (err) {
